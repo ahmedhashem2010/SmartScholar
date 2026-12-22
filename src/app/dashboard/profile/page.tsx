@@ -22,7 +22,6 @@ export default function ProfilePage() {
   const router = useRouter()
   const { t, pick } = useLanguage()
   const { addToast } = useToast()
-  const supabase = createClient()
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -48,6 +47,7 @@ export default function ProfilePage() {
   const fetchProfile = async () => {
     setLoading(true)
     try {
+      const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (user?.email) {
         setProfile((prev) => ({ ...prev, email: user.email ?? "" }))
