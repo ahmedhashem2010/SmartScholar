@@ -101,7 +101,17 @@ function ReaderNotes({ notes }: { notes: ReaderNotesResult }) {
   );
 }
 
-export function StatementAuditView({ result, notes }: { result: AuditResult; notes?: ReaderNotesResult }) {
+export function StatementAuditView({
+  result,
+  notes,
+  notesBusy = false,
+  onAskNotes,
+}: {
+  result: AuditResult;
+  notes?: ReaderNotesResult;
+  notesBusy?: boolean;
+  onAskNotes?: () => void;
+}) {
   const { pick, num } = useLanguage();
   const [selected, setSelected] = useState<Finding | null>(null);
   const { passed, notChecked, total, facts } = result;
@@ -166,15 +176,32 @@ export function StatementAuditView({ result, notes }: { result: AuditResult; not
           <p className="text-xs text-default-400">
             {notes?.available
               ? pick("على المسودة، لا على الكاتب", "on the draft, not on the writer")
-              : pick("غير متاح", "not available")}
+              : pick("بالطلب", "on request")}
           </p>
         </div>
         {notes ? (
           <ReaderNotes notes={notes} />
         ) : (
-          <p className="text-sm text-default-500">
-            {pick("لم تُطلب ملاحظات القارئ.", "No reader's notes were requested.")}
-          </p>
+          <div className="max-w-xl border-s-2 border-warning-200 ps-4">
+            <p className="text-sm leading-relaxed text-default-600">
+              {pick(
+                "هذا الموقع لا يحفظ نصك. إذا طلبت ملاحظات قارئ، يُرسل البيان إلى مزوّد ذكاء اصطناعي خارجي ليكتبها، وقد يحتفظ بالنص لفترة قصيرة. لا يُرسل شيء ما لم تضغط الزر.",
+                "This site does not store your text. If you ask for a reader's notes, the statement is sent to an external AI provider that writes them, and that provider may keep the text briefly. Nothing is sent unless you press the button."
+              )}
+            </p>
+            {onAskNotes ? (
+              <button
+                type="button"
+                onClick={onAskNotes}
+                disabled={notesBusy}
+                className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-60"
+              >
+                {notesBusy
+                  ? pick("جارٍ القراءة…", "Reading it…")
+                  : pick("اطلب ملاحظات قارئ", "Ask for a reader's notes")}
+              </button>
+            ) : null}
+          </div>
         )}
       </section>
 

@@ -197,8 +197,10 @@ describe("the reader's notes", () => {
     globalThis.fetch = realFetch;
     expect(result.available).toBe(false);
     if (!result.available) {
+      // The page gets one short line; the provider attempts stay in `detail`.
       expect(result.reason).toContain("could not be reached");
-      expect(result.reason).toContain("pollinations");
+      expect(result.reason).not.toContain("pollinations");
+      expect(result.detail).toContain("pollinations");
     }
     process.env = saved;
   });

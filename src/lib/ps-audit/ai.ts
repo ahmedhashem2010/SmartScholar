@@ -61,7 +61,10 @@ export interface ReaderNotes {
 
 export interface ReaderNotesUnavailable {
   available: false;
+  /** One line for the page. Plain, short, no provider internals. */
   reason: string;
+  /** What was tried, for logs and for the status route. Never rendered. */
+  detail?: string;
 }
 
 export type ReaderNotesResult = ReaderNotes | ReaderNotesUnavailable;
@@ -313,18 +316,29 @@ export async function readStatement(
   }
 
   const attempts: string[] = [];
+  let metered = false;
+  let keyed = false;
   for (const provider of order) {
     if (provider !== "pollinations" && !getProviderKey(provider as ProviderName)) {
       attempts.push(`${provider}: no key`);
       continue;
     }
+    keyed = true;
     try {
       const raw = await callModel(system, user, provider);
       return validateNotes(raw, statement, provider, getModel(provider as ProviderName));
     } catch (error) {
+      if (error instanceof ProviderError && error.kind === "capacity") metered = true;
       attempts.push(`${provider}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { available: false, reason: `The reader could not be reached just now. Tried ${attempts.join("; ")}.` };
+
+  // The page gets one short line. The provider internals stay in `detail`.
+  const reason = !keyed
+    ? "No model is configured on this site yet, so the notes cannot be written."
+    : metered
+      ? "The reader is busy right now. Try again in a minute."
+      : "The reader could not be reached just now. The rule checks above still stand.";
+  return { available: false, reason, detail: attempts.join("; ") };
 
 }
