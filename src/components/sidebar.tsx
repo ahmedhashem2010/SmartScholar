@@ -15,6 +15,7 @@ import {
   Award,
   BookOpen,
   FileCheck2,
+  PenLine,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,7 @@ const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/documents", label: "Documents", icon: FileText },
   { href: "/cv-audit", label: "CV Audit", icon: FileCheck2 },
+  { href: "/ps-audit", label: "Statement Audit", icon: PenLine },
   { href: "/scholarships", label: "Browse Scholarships", icon: Search },
   { href: "/dashboard/compare", label: "Compare Tool", icon: GitCompareArrows },
   { href: "/help", label: "Help & FAQ", icon: HelpCircle },
