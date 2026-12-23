@@ -60,6 +60,41 @@ export type ReaderNotesResult = ReaderNotes | ReaderNotesUnavailable;
 
 const CRITERION_IDS = CRITERIA.map((c) => c.id);
 
+/**
+ * The order providers are tried in. Every one that holds a key is attempted
+ * before the reader reports failure, because a gateway can stop answering JSON
+ * (AgentRouter now returns a WAF page to anything that is not a browser) while
+ * another key sits unused in the same environment.
+ */
+export const PROVIDER_ORDER: ProviderName[] = ["groq", "gemini", "agentrouter"];
+
+/** Which providers have a key present. Booleans only: never the values. */
+export function providerKeyPresence(): Record<ProviderName, boolean> {
+  return {
+    groq: Boolean(getProviderKey("groq")),
+    gemini: Boolean(getProviderKey("gemini")),
+    agentrouter: Boolean(getProviderKey("agentrouter")),
+  };
+}
+
+/** One tiny call per provider, to see which ones answer with JSON. */
+export async function probeProviders(): Promise<Record<ProviderName, "no-key" | "json" | "non-json">> {
+  const out = {} as Record<ProviderName, "no-key" | "json" | "non-json">;
+  for (const provider of PROVIDER_ORDER) {
+    if (!getProviderKey(provider)) {
+      out[provider] = "no-key";
+      continue;
+    }
+    try {
+      await callModel("Reply with JSON.", 'Return {"ok":true}.', provider, 16);
+      out[provider] = "json";
+    } catch {
+      out[provider] = "non-json";
+    }
+  }
+  return out;
+}
+
 /** The rubric, written for a model: id, name, and what it is about. */
 function rubricForPrompt(): string {
   return CRITERIA.map((c) => `- ${c.id} (${c.name}): ${c.about}`).join("\n");
@@ -106,7 +141,7 @@ export function buildUserPrompt(statement: string, context: { limit?: { value: n
 }
 
 /** One call to the configured provider. Throws ProviderError. */
-async function callModel(system: string, user: string, provider: ProviderName): Promise<unknown> {
+async function callModel(system: string, user: string, provider: ProviderName, maxTokens = 3000): Promise<unknown> {
   const key = getProviderKey(provider);
   if (!key) throw new ProviderError("config", provider, "no key");
   const model = getModel(provider);
@@ -127,7 +162,7 @@ async function callModel(system: string, user: string, provider: ProviderName): 
       ? {
           systemInstruction: { parts: [{ text: system }] },
           contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: 3000 },
+          generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: maxTokens },
         }
       : {
           model,
@@ -137,7 +172,7 @@ async function callModel(system: string, user: string, provider: ProviderName): 
           ],
           response_format: { type: "json_object" },
           temperature: 0.4,
-          max_tokens: 3000,
+          max_tokens: maxTokens,
         };
 
   const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
@@ -254,19 +289,28 @@ export async function readStatement(
 
   const system = buildSystemPrompt();
   const user = buildUserPrompt(statement, context);
-  const order: ProviderName[] = [primary];
-  const fallback = getFallbackProvider();
-  if (fallback && fallback !== primary) order.push(fallback);
 
-  let lastError = "";
+  // The requested provider first, then every other provider that holds a key, in
+  // a fixed order. A provider that answers with a page instead of JSON is a
+  // provider failure, not a dead end.
+  const order: ProviderName[] = [];
+  for (const candidate of [options.provider, getProvider(), ...PROVIDER_ORDER]) {
+    if (candidate && !order.includes(candidate)) order.push(candidate);
+  }
+
+  const attempts: string[] = [];
   for (const provider of order) {
-    if (!getProviderKey(provider)) continue;
+    if (!getProviderKey(provider)) {
+      attempts.push(`${provider}: no key`);
+      continue;
+    }
     try {
       const raw = await callModel(system, user, provider);
       return validateNotes(raw, statement, provider, getModel(provider));
     } catch (error) {
-      lastError = `${provider}: ${error instanceof Error ? error.message : String(error)}`;
+      attempts.push(`${provider}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { available: false, reason: `The reader could not be reached just now. ${lastError}`.trim() };
+  return { available: false, reason: `The reader could not be reached just now. Tried ${attempts.join("; ")}.` };
+
 }
