@@ -60,7 +60,7 @@ export default function MatchesPage() {
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, pick]);
 
   return (
     <DashboardShell>

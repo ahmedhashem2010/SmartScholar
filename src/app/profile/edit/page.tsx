@@ -131,7 +131,7 @@ export default function EditProfilePage() {
       })
       .catch(() => setError(pick("فشل تحميل الملف الشخصي", "Failed to load profile")))
       .finally(() => setLoading(false));
-  }, []);
+  }, [pick]);
 
   function update(field: string, value: string | boolean) {
     setForm((prev) => ({ ...prev, [field]: value }));

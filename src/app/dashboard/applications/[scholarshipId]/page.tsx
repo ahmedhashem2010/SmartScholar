@@ -163,7 +163,7 @@ export default function ApplicationJourneyPage() {
       }
     }
     init();
-  }, [scholarshipId]);
+  }, [scholarshipId, pick]);
 
   function getPhase(): { current: number; label: string } {
     const p = app?.progress ?? 0;
