@@ -392,3 +392,55 @@ export const NOT_ASSESSED = [
   "Whether you are admissible, or a good fit for a particular cohort",
   "Whether the statement answers a specific prompt \u2014 that needs the prompt text",
 ];
+
+/**
+ * The nine criteria the checks are banded under. These are the rubric's own
+ * criteria, not an invented grouping, so a band on the page means the same
+ * thing it means in the documents the quotes come from.
+ *
+ * C3 and C5 are here deliberately even though no rule can decide them: the page
+ * shows them as largely unjudged rather than silently dropping them, because a
+ * criterion that disappears reads as a criterion that passed.
+ */
+export interface Criterion {
+  id: string;
+  name: string;
+  about: string;
+}
+
+export const CRITERIA: Criterion[] = [
+  { id: "C1_purpose_fit", name: "Purpose, motivation and fit", about: "why this field, why this programme, and whether the statement answers that question" },
+  { id: "C2_specificity_evidence", name: "Specificity and evidence", about: "whether claims are shown with a concrete moment, number, name or object rather than asserted" },
+  { id: "C3_reflection_growth", name: "Reflection and growth", about: "what the writer made of an experience and what changed in their thinking" },
+  { id: "C4_structure_flow", name: "Structure and flow", about: "whether the essay is built in an order a reader can follow, and whether it ends somewhere" },
+  { id: "C5_voice_individuality", name: "Voice and individuality", about: "whether the writing sounds like one person rather than any applicant" },
+  { id: "C6_tone_cliche", name: "Tone", about: "stock language, pomposity, and the phrases every applicant uses" },
+  { id: "C7_clarity_precision", name: "Clarity and precision", about: "whether sentences say one thing, plainly, without filler or sprawl" },
+  { id: "C8_mechanics", name: "Mechanics", about: "grammar, spelling, spacing and the application's own limits" },
+  { id: "C9_field_competence", name: "Field knowledge", about: "whether the writer understands the field without lecturing the reader about it" },
+];
+
+/** Which criterion each check belongs to. One rule, one band. */
+export const RULE_CRITERION: Record<string, string> = {
+  word_limit: "C8_mechanics",
+  character_limit: "C8_mechanics",
+  contractions: "C6_tone_cliche",
+  doubled_words: "C8_mechanics",
+  missing_space: "C8_mechanics",
+  double_space: "C8_mechanics",
+  misspellings: "C8_mechanics",
+  all_caps: "C7_clarity_precision",
+  initial_i: "C7_clarity_precision",
+  repeated_openings: "C7_clarity_precision",
+  stock_phrases: "C6_tone_cliche",
+  filler: "C7_clarity_precision",
+  superlatives: "C6_tone_cliche",
+  motive: "C1_purpose_fit",
+  programme_refs: "C1_purpose_fit",
+  bare_claims: "C2_specificity_evidence",
+  generic_profession: "C9_field_competence",
+  opening_scene: "C2_specificity_evidence",
+  closing_paragraph: "C4_structure_flow",
+  paragraph_count: "C4_structure_flow",
+  transitions: "C4_structure_flow",
+};

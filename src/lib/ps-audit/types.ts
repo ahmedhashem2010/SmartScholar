@@ -66,4 +66,6 @@ export interface AuditResult {
   sources: { id: SourceId; name: string; title: string; url: string }[];
   text: string;
   rubricVersion: string;
+  /** The model's reader notes, when a provider is configured. */
+  notes?: import("./ai").ReaderNotesResult;
 }

@@ -9,10 +9,12 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { AuditResult } from "@/lib/ps-audit/types";
+import type { ReaderNotesResult } from "@/lib/ps-audit/ai";
 
 export default function StatementAuditPage() {
   const { pick } = useLanguage();
   const [result, setResult] = useState<AuditResult | null>(null);
+  const [notes, setNotes] = useState<ReaderNotesResult | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,6 +22,7 @@ export default function StatementAuditPage() {
     setBusy(true);
     setError(null);
     setResult(null);
+    setNotes(undefined);
     try {
       const body = new FormData();
       if (input.file) body.append("file", input.file);
@@ -35,6 +38,7 @@ export default function StatementAuditPage() {
         return;
       }
       setResult(json.data);
+      setNotes(json.data.notes);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setError(pick("انقطع الاتصال. جرّب مرة أخرى.", "The connection dropped. Try again."));
@@ -96,7 +100,7 @@ export default function StatementAuditPage() {
 
         {result ? (
           <>
-            <StatementAuditView result={result} />
+            <StatementAuditView result={result} notes={notes} />
             <button
               type="button"
               onClick={() => {

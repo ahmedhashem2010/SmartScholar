@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronDown, ExternalLink, HelpCircle, Info, Quote } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { ProgressBar } from "@/components/ui/progress-bar";
+import { useMemo, useState } from "react";
+import { AlertCircle, CheckCircle2, HelpCircle, Info, Quote, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { cn } from "@/lib/utils";
+import { CRITERIA, RULE_CRITERION } from "@/lib/ps-audit/rubric";
 import type { AuditResult, Finding } from "@/lib/ps-audit/types";
+import type { ReaderNotesResult } from "@/lib/ps-audit/ai";
+import { AnnotatedStatement } from "./annotated-statement";
+import { CriteriaBands } from "./criteria-bands";
+import { FixPlan } from "./fix-plan";
 
 const SOURCE_LABEL: Record<string, string> = {
   vcu: "VCU Career Services",
@@ -14,177 +17,224 @@ const SOURCE_LABEL: Record<string, string> = {
   bowdoin: "Bowdoin College",
 };
 
-function FindingRow({ finding }: { finding: Finding }) {
-  const { pick } = useLanguage();
-  const failed = finding.status === "fail";
-  const skipped = finding.status === "not_checked";
-  const Icon = failed ? AlertCircle : skipped ? HelpCircle : CheckCircle2;
-  const tone = failed ? "text-danger" : skipped ? "text-default-500" : "text-success";
+const criterionName = (ruleId: string) =>
+  CRITERIA.find((c) => c.id === RULE_CRITERION[ruleId])?.name ?? "";
 
+function NoteCard({ finding, onClose }: { finding: Finding; onClose: () => void }) {
+  const { pick, num } = useLanguage();
   return (
-    <div className="border-t border-divider px-5 py-4 first:border-t-0 sm:px-6">
-      <div className="flex items-start gap-2">
-        <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", tone)} aria-hidden />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <p className={cn("text-sm font-semibold", failed ? "text-foreground" : "text-foreground")}>{finding.label}</p>
-            <span className={cn("text-xs font-medium", tone)}>
-              {failed
-                ? pick("لم ينجح", "Failed")
-                : skipped
-                  ? pick("تعذّر الفحص", "Could not check")
-                  : pick("نجح", "Passed")}
-            </span>
-          </div>
-
-          <p className="mt-1 text-sm leading-relaxed text-default-600">{finding.detail}</p>
-
-          {finding.sentence ? (
-            <p className="mt-2 flex items-start gap-1.5 rounded-lg bg-content2 px-2.5 py-2 text-sm leading-relaxed text-default-700">
-              <Quote className="mt-0.5 h-3 w-3 shrink-0 text-default-400" aria-hidden />
-              <span dir="auto">{finding.sentence}</span>
-            </p>
-          ) : null}
-
-          {finding.todo ? (
-            <p className="mt-2 text-sm leading-relaxed text-default-600">
-              <span className="font-medium text-foreground">{pick("ما يجب فعله: ", "What to do: ")}</span>
-              {finding.todo}
-            </p>
-          ) : null}
-
-          {finding.why ? (
-            <p className="mt-1.5 text-sm text-default-500">{finding.why}</p>
-          ) : null}
-
-          <p className="mt-2 border-s-2 border-border ps-2.5 text-xs leading-relaxed text-default-500">
-            <span className="font-medium text-default-600">{SOURCE_LABEL[finding.basis.source] ?? finding.basis.source}</span>
-            {" \u00b7 "}
-            {finding.basis.criterion}
-            {": "}
-            <span className="italic">&ldquo;{finding.basis.quote}&rdquo;</span>
-          </p>
+    <div className="border-s-2 border-warning-500 bg-warning-50/60 px-4 py-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-[15px] font-semibold text-foreground">{finding.label}</p>
+          <p className="mt-0.5 text-xs uppercase tracking-[0.12em] text-default-400">{criterionName(finding.ruleId)}</p>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={pick("إغلاق", "Close")}
+          className="rounded-md p-1 text-default-400 hover:bg-default-100 hover:text-foreground"
+        >
+          <X className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      <p className="mt-3 text-[15px] leading-relaxed text-foreground">{finding.detail}</p>
+      {finding.sentence ? (
+        <p className="mt-3 flex gap-2 font-serif text-[15px] leading-relaxed text-default-700">
+          <Quote className="mt-1 h-3.5 w-3.5 shrink-0 text-default-300" aria-hidden />
+          {finding.sentence}
+        </p>
+      ) : null}
+      {finding.todo ? (
+        <p className="mt-3 text-[15px] leading-relaxed text-foreground">
+          <span className="font-medium">{pick("ما تفعله:", "What to do: ")}</span>
+          {finding.todo}
+        </p>
+      ) : null}
+      <p className="mt-3 border-s border-border ps-3 text-xs leading-relaxed text-default-500">
+        {SOURCE_LABEL[finding.basis.source] ?? finding.basis.source} · {finding.basis.criterion}: “{finding.basis.quote}”
+      </p>
+      {typeof finding.count === "number" && finding.count > 1 ? (
+        <p className="mt-2 text-xs text-default-400">{num(finding.count)}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function ReaderNotes({ notes }: { notes: ReaderNotesResult }) {
+  const { pick, num } = useLanguage();
+  if (!notes.available) {
+    return (
+      <p className="border-s-2 border-default-200 ps-3 text-sm leading-relaxed text-default-500">{notes.reason}</p>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      {notes.priorities.length ? (
+        <ol className="space-y-3">
+          {notes.priorities.map((priority) => (
+            <li key={priority.order} className="text-[15px] leading-relaxed text-foreground">
+              <span className="me-2 font-serif text-default-300 tabular-nums">{num(priority.order)}</span>
+              {priority.change}
+              <span className="ms-2 text-xs text-default-400">{CRITERIA.find((c) => c.id === priority.criterion)?.name}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <div className="space-y-4">
+        {notes.paragraphs.map((paragraph) => (
+          <div key={paragraph.index} className="grid grid-cols-[2rem_1fr] gap-2">
+            <span className="font-serif text-sm text-default-300 tabular-nums">{num(paragraph.index)}</span>
+            <p className="text-[15px] leading-relaxed text-default-700">
+              {paragraph.does}
+              {paragraph.earns ? null : (
+                <span className="ms-2 rounded bg-danger-50 px-1.5 py-0.5 text-xs font-medium text-danger-600">
+                  {pick("لا تستحق مكانها", "does not earn its place")}
+                </span>
+              )}
+              {paragraph.missing ? <span className="mt-1 block text-sm text-default-500">{paragraph.missing}</span> : null}
+            </p>
+          </div>
+        ))}
       </div>
     </div>
   );
 }
 
-export function StatementAuditView({ result }: { result: AuditResult }) {
+export function StatementAuditView({ result, notes }: { result: AuditResult; notes?: ReaderNotesResult }) {
   const { pick, num } = useLanguage();
-  const [showText, setShowText] = useState(false);
+  const [selected, setSelected] = useState<Finding | null>(null);
   const { passed, notChecked, total, facts } = result;
 
+  const failed = useMemo(
+    () => result.groups.flatMap((g) => g.findings).filter((f) => f.status === "fail"),
+    [result]
+  );
+
   return (
-    <div className="space-y-5 animate-fade-in-up">
-      <Card className="gap-4">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-default-500">{pick("فحوص نجحت", "Checks passed")}</p>
-            <p className="mt-1 flex items-baseline gap-1.5">
-              <span className="text-5xl font-bold tabular-nums text-foreground">{num(passed)}</span>
-              <span className="text-xl font-semibold text-default-500">/ {num(total)}</span>
-            </p>
-            <p className="mt-1 text-xs text-default-500">
+    <div className="animate-fade-in-up space-y-12">
+      <header>
+        <p className="text-sm font-medium uppercase tracking-[0.14em] text-default-500">
+          {pick("فحوص نجحت", "Checks passed")}
+        </p>
+        <p className="mt-2 flex items-baseline gap-2">
+          <span className="font-serif text-6xl leading-none text-foreground tabular-nums">{num(passed)}</span>
+          <span className="text-2xl text-default-400">/ {num(total)}</span>
+        </p>
+        <p className="mt-3 max-w-xl text-sm leading-relaxed text-default-600">
+          {pick(
+            `هذا عدّ للفحوص التي نجحت من ${num(total)}، وليس درجة على جودة بيانك. ${num(notChecked)} فحصاً تعذّر تشغيله ولم يُحسب.`,
+            `This counts the checks that passed out of ${num(total)}. It is not a score for the quality of your statement. ${num(notChecked)} check${notChecked === 1 ? "" : "s"} could not run and ${notChecked === 1 ? "is" : "are"} not counted.`
+          )}
+        </p>
+        <p className="mt-2 text-xs text-default-400">
+          {pick(
+            `${num(facts.words)} كلمة · ${num(facts.characters)} حرفاً · ${num(facts.paragraphs)} فقرة · ${num(facts.sentences)} جملة`,
+            `${num(facts.words)} words · ${num(facts.characters)} characters · ${num(facts.paragraphs)} paragraphs · ${num(facts.sentences)} sentences`
+          )}
+        </p>
+      </header>
+
+      <FixPlan result={result} />
+
+      <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-10">
+        <AnnotatedStatement
+          text={result.text}
+          findings={failed}
+          activeRuleId={selected?.ruleId ?? null}
+          onSelect={setSelected}
+        />
+        <aside className="lg:sticky lg:top-6 lg:self-start">
+          {selected ? (
+            <NoteCard finding={selected} onClose={() => setSelected(null)} />
+          ) : (
+            <div className="border-s-2 border-border ps-3 text-sm leading-relaxed text-default-500">
               {pick(
-                `${num(notChecked)} فحصاً تعذّر تشغيله، وخرج من العدّ.`,
-                `${num(notChecked)} check${notChecked === 1 ? "" : "s"} could not run and ${notChecked === 1 ? "is" : "are"} not scored.`
+                "اضغط على أي جملة موسومة في البيان لتقرأ ما وجده الفحص فيها، والسطر الذي بُني عليه.",
+                "Select any marked sentence in the statement to read what the check found and the rubric line behind it."
               )}
-            </p>
-          </div>
-          <p className="max-w-md text-sm leading-relaxed text-default-600">
-            {pick(
-              `هذا عدّ للفحوص التي نجحت من ${num(total)} فحصاً، وليس درجة على جودة بيانك. القواعد تعدّ ما يمكن عدّه: حدود، وأخطاء سطحية، وعبارات، ووجود عناصر.`,
-              `This counts the checks that passed out of ${num(total)}. It is not a score for the quality of your statement: the rules count what can be counted — limits, surface errors, phrases, and whether something is there at all.`
-            )}
+            </div>
+          )}
+        </aside>
+      </section>
+
+      <section>
+        <div className="mb-4 flex items-baseline justify-between border-b border-border pb-2">
+          <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-default-600">
+            {pick("ملاحظات قارئ", "A reader's notes")}
+          </h2>
+          <p className="text-xs text-default-400">
+            {notes?.available
+              ? pick("على المسودة، لا على الكاتب", "on the draft, not on the writer")
+              : pick("غير متاح", "not available")}
           </p>
         </div>
-        <ProgressBar
-          value={total === 0 ? 0 : (passed / total) * 100}
-          max={100}
-          size="lg"
-          color={passed / Math.max(1, total) >= 0.8 ? "success" : passed / Math.max(1, total) >= 0.5 ? "primary" : "warning"}
-          animated={false}
-        />
-        <p className="text-sm text-default-600">
-          {pick(
-            `${num(facts.words)} كلمة · ${num(facts.characters)} حرفاً · ${num(facts.paragraphs)} فقرة · ${num(facts.sentences)} جملة${facts.limit ? ` · الحد ${num(facts.limit.value)} ${facts.limit.unit === "words" ? "كلمة" : "حرف"}` : ""}`,
-            `${num(facts.words)} words \u00b7 ${num(facts.characters)} characters \u00b7 ${num(facts.paragraphs)} paragraphs \u00b7 ${num(facts.sentences)} sentences${facts.limit ? ` \u00b7 limit ${num(facts.limit.value)} ${facts.limit.unit}` : ""}`
-          )}
-        </p>
-      </Card>
+        {notes ? (
+          <ReaderNotes notes={notes} />
+        ) : (
+          <p className="text-sm text-default-500">
+            {pick("لم تُطلب ملاحظات القارئ.", "No reader's notes were requested.")}
+          </p>
+        )}
+      </section>
 
-      <Card className="gap-2 border-warning-200 bg-warning-50">
-        <div className="flex items-center gap-2">
-          <Info className="h-4 w-4 text-warning-700" aria-hidden />
-          <p className="text-base font-semibold text-foreground">{pick("ما لا يحكم عليه هذا الفحص", "What this does not judge")}</p>
-        </div>
-        <ul className="list-disc space-y-1.5 ps-5 text-sm leading-relaxed text-default-700">
-          {result.notAssessed.map((item) => <li key={item}>{item}</li>)}
-        </ul>
-        <p className="text-xs leading-relaxed text-default-600">
-          {pick(
-            "قِيس حكم آلي على الجودة مقابل أحكام بشرية منشورة فكانت الموافقة ٧٤٫٥٪، بينما الإجابة «قوي» لكل بيان توافق ٩٤٫٥٪. لذلك لا تُصدر هذه الأداة حكماً على الجودة.",
-            "A rule-based quality judgement was measured against published human judgements: 74.5% agreement, where answering \u201cstrong\u201d to everything agrees 94.5%. So this tool does not issue a quality verdict."
-          )}
-        </p>
-      </Card>
+      <CriteriaBands result={result} />
 
-      <div className="space-y-4">
-        <h2 className="text-xl font-semibold text-foreground">{pick("الفحوص", "The checks")}</h2>
-        {result.groups.map((group) => (
-          <div key={group.id} className="space-y-2">
-            <div>
-              <p className="text-sm font-semibold text-foreground">{group.label}</p>
-              <p className="text-xs text-default-500">{group.hint}</p>
-            </div>
-            <Card className="gap-0 overflow-hidden p-0">
-              {group.findings.map((f) => <FindingRow key={f.ruleId} finding={f} />)}
-            </Card>
-          </div>
-        ))}
-      </div>
-
-      <Card className="gap-3">
-        <p className="text-base font-semibold text-foreground">{pick("من أين جاءت هذه القواعد", "Where these rules come from")}</p>
-        <p className="text-sm leading-relaxed text-default-600">
-          {pick(
-            "كل فحص يقتبس سطراً من أحد هذه المستندات، والمصدر مكتوب تحت الفحص نفسه.",
-            "Every check quotes a line from one of these documents, and the source is printed under the check."
-          )}
+      <section className="bg-danger-50/60 px-5 py-5">
+        <p className="flex items-center gap-2 text-sm font-semibold text-danger-700">
+          <AlertCircle className="h-4 w-4" aria-hidden />
+          {pick("ما لا يحكم فيه هذا الفحص", "What this does not judge")}
         </p>
-        <ul className="space-y-2">
-          {result.sources.map((s) => (
-            <li key={s.id} className="text-sm text-default-600">
-              <a href={s.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 font-medium text-primary">
-                {s.name}
-                <ExternalLink className="h-3 w-3" aria-hidden />
-              </a>
-              <span className="text-default-500">{" \u00b7 "}{s.title}</span>
+        <ul className="mt-3 space-y-2">
+          {result.notAssessed.map((line) => (
+            <li key={line} className="text-sm leading-relaxed text-default-700">
+              {line}
             </li>
           ))}
         </ul>
-      </Card>
+        <p className="mt-3 text-sm leading-relaxed text-default-600">
+          {pick(
+            "قِيس حكم آلي على الجودة مقابل أحكام بشرية منشورة: اتفاق ٧٤٫٥٪، بينما الإجابة «قوي» عن كل شيء تتفق ٩٤٫٥٪. لذلك لا تصدر هذه الأداة حكماً على الجودة.",
+            "A rule-based quality judgement was measured against published human judgements: 74.5% agreement, where answering “strong” to everything agrees 94.5%. So this tool does not issue a quality verdict."
+          )}
+        </p>
+      </section>
 
-      <div>
-        <button
-          type="button"
-          onClick={() => setShowText((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary"
-        >
-          <ChevronDown className={cn("h-4 w-4 transition-transform", showText && "rotate-180")} aria-hidden />
-          {pick("أظهر النص الذي قرأناه", "Show the text we read")}
-        </button>
-        {showText ? (
-          <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-xl bg-content2 p-4 text-xs leading-relaxed text-default-600" dir="auto">
-            {result.text}
-          </pre>
-        ) : null}
-      </div>
-
-      <p className="text-xs leading-relaxed text-default-500">
-        {pick(`القواعد: ${result.rubricVersion}`, `Rubric ${result.rubricVersion}`)}
-      </p>
+      <details className="group">
+        <summary className="flex cursor-pointer items-center gap-2 text-sm font-medium text-default-600 hover:text-foreground">
+          <Info className="h-4 w-4" aria-hidden />
+          {pick(`كل الفحوص (${num(total)})`, `Every check (${num(total)})`)}
+        </summary>
+        <div className="mt-6 space-y-10">
+          {result.groups.map((group) => (
+            <div key={group.id}>
+              <p className="text-sm font-semibold text-foreground">{group.label}</p>
+              <p className="mb-3 text-sm text-default-500">{group.hint}</p>
+              <ul className="divide-y divide-border">
+                {group.findings.map((finding) => (
+                  <li key={finding.ruleId} className="py-3">
+                    <div className="flex items-start gap-3">
+                      {finding.status === "pass" ? (
+                        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-600" aria-hidden />
+                      ) : finding.status === "fail" ? (
+                        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger-600" aria-hidden />
+                      ) : (
+                        <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-default-400" aria-hidden />
+                      )}
+                      <div className="min-w-0">
+                        <p className={cn("text-sm font-medium", finding.status === "fail" ? "text-foreground" : "text-default-700")}>
+                          {finding.label}
+                        </p>
+                        <p className="mt-0.5 text-sm leading-relaxed text-default-500">{finding.detail}</p>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

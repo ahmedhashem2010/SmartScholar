@@ -7,6 +7,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { auditStatement } from "@/lib/ps-audit";
+import { readStatement } from "@/lib/ps-audit/ai";
 import { extractTextFromBuffer, ExtractError, MAX_BYTES, MAX_CHARS } from "@/lib/ps-audit/extract";
 
 export const runtime = "nodejs";
@@ -55,7 +56,10 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await auditStatement(text, { limit });
-    return NextResponse.json({ success: true, data: result });
+    // The reader is optional by design: with no provider key this comes back
+    // as { available: false } and the page shows the rules alone.
+    const notes = await readStatement(text, { limit });
+    return NextResponse.json({ success: true, data: { ...result, notes } });
   } catch (err) {
     if (err instanceof ExtractError) {
       return NextResponse.json(
