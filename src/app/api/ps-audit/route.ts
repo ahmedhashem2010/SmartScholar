@@ -58,7 +58,9 @@ export async function POST(request: NextRequest) {
     const result = await auditStatement(text, { limit });
     // The reader is optional by design: with no provider key this comes back
     // as { available: false } and the page shows the rules alone.
-    const notes = await readStatement(text, { limit });
+    const requested = new URL(request.url).searchParams.get("reader");
+    const reader = requested === "groq" || requested === "gemini" || requested === "agentrouter" ? requested : undefined;
+    const notes = await readStatement(text, { limit }, { provider: reader });
     return NextResponse.json({ success: true, data: { ...result, notes } });
   } catch (err) {
     if (err instanceof ExtractError) {

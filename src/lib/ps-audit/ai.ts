@@ -225,11 +225,15 @@ export function validateNotes(raw: unknown, statement: string, provider: Provide
  */
 export async function readStatement(
   statement: string,
-  context: { limit?: { value: number; unit: "words" | "characters" }; programme?: string } = {}
+  context: { limit?: { value: number; unit: "words" | "characters" }; programme?: string } = {},
+  options: { provider?: ProviderName } = {}
 ): Promise<ReaderNotesResult> {
-  const primary = getProvider();
+  // `options.provider` exists so one deployment can be compared model against
+  // model (`?reader=agentrouter`). It only selects among providers that already
+  // have a key configured; it can never supply one.
+  const primary = options.provider ?? getProvider();
   if (!getProviderKey(primary)) {
-    const fallback = getFallbackProvider();
+    const fallback = options.provider ? getProvider() : getFallbackProvider();
     if (!fallback || !getProviderKey(fallback)) {
       return { available: false, reason: "No model key is configured, so this page is showing the rule checks only." };
     }
