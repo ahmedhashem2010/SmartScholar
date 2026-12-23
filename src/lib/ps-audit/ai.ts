@@ -142,9 +142,22 @@ async function callModel(system: string, user: string, provider: ProviderName): 
 
   const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
   const raw = await res.text();
+  const looksJson = raw.trimStart().startsWith("{");
   if (res.status === 429) throw new ProviderError("capacity", provider, raw.slice(0, 300));
   if (res.status >= 500) throw new ProviderError("upstream", provider, raw.slice(0, 300));
   if (!res.ok) throw new ProviderError("config", provider, raw.slice(0, 300));
+  // A 200 that is not JSON is a page, not an answer: a proxy, a challenge or a
+  // block. Say which provider and which status, so it can be fixed rather than
+  // guessed at.
+  if (!looksJson) {
+    const where = res.url && res.url !== url ? ` from ${res.url}` : "";
+    const head = raw.replace(/\s+/g, " ").trim().slice(0, 120);
+    throw new ProviderError(
+      "upstream",
+      provider,
+      `${provider} answered ${res.status} ${res.headers.get("content-type") ?? "with an unknown type"}${where}, not JSON: ${head}`
+    );
+  }
 
   const parsed = JSON.parse(raw) as Record<string, unknown>;
   const text =
@@ -252,7 +265,7 @@ export async function readStatement(
       const raw = await callModel(system, user, provider);
       return validateNotes(raw, statement, provider, getModel(provider));
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
+      lastError = `${provider}: ${error instanceof Error ? error.message : String(error)}`;
     }
   }
   return { available: false, reason: `The reader could not be reached just now. ${lastError}`.trim() };
