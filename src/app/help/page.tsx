@@ -1,7 +1,5 @@
 "use client";
 
-export const dynamic = 'force-dynamic';
-
 import { useState } from "react";
 import { Search, ChevronDown, ChevronRight, HelpCircle } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
