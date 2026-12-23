@@ -67,6 +67,10 @@ export interface CvFacts {
   education: string[];
   skills: string[];
   bullets: string[];
+  /** How the achievements were written: bullet glyphs, plain lines, or neither. */
+  bulletStyle: "bullets" | "paragraph" | "none";
+  /** The summary/objective section, joined. Used as evidence for skills. */
+  summary: string;
   sections: string[];
   words: number;
 }

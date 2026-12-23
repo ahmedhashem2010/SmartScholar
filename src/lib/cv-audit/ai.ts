@@ -85,7 +85,7 @@ export function normaliseNotes(raw: unknown): AiNote[] {
   return notes.slice(0, 4);
 }
 
-export function buildPrompt(text: string, facts: CvFacts, target: string | undefined, areas: Area[]): string {
+export function buildPrompt(text: string, target: string | undefined, areas: Area[]): string {
   const mechanical = areas
     .flatMap((a) => a.checks.map((c) => `- ${c.label}: ${c.verdict.replace("_", " ")}`))
     .join("\n");
@@ -135,7 +135,7 @@ export async function judgeWithModel(input: {
         max_tokens: 900,
         response_format: { type: "json_object" },
         messages: [
-          { role: "user", content: buildPrompt(redact(input.text, input.facts), input.facts, input.target, input.areas) },
+          { role: "user", content: buildPrompt(redact(input.text, input.facts), input.target, input.areas) },
         ],
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),

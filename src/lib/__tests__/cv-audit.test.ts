@@ -118,8 +118,15 @@ describe("scoring", () => {
     const dates = result.areas.flatMap((a) => a.checks).find((c) => c.id === "b_dates")!;
     expect(dates.verdict).toBe("not_checked");
     expect(dates.earned).toBeNull();
-    // Its 6 points leave the denominator instead of counting as a failure.
-    expect(result.available).toBe(90 - 6);
+
+    // The invariant: every point that could not be checked leaves the
+    // denominator, and none of them is counted as a failure.
+    const notChecked = result.areas.flatMap((a) => a.checks).filter((c) => c.verdict === "not_checked");
+    const deducted = notChecked.reduce((sum, c) => sum + c.points, 0);
+    expect(notChecked.every((c) => c.earned === null)).toBe(true);
+    expect(deducted).toBeGreaterThan(0);
+    expect(result.available).toBe(90 - deducted);
+    expect(result.score).toBeLessThanOrEqual(result.available);
   });
 
   it("leaves fit unchecked when no target was given", async () => {

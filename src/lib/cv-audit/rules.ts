@@ -49,7 +49,7 @@ export const AREA_META: Record<AreaId, { label: string; hint: string; max: numbe
 export const TOTAL_POINTS = 90;
 
 const PAST_TENSE =
-  /^(?:built|wrote|designed|led|ran|managed|created|developed|shipped|launched|improved|reduced|cut|saved|migrated|automated|analysed|analyzed|tested|fixed|debugged|deployed|maintained|organised|organized|coordinated|trained|taught|mentored|researched|measured|tracked|audited|cleaned|sorted|handled|served|prepared|reviewed|documented|refactored|integrated|configured|implemented|delivered|supported|tutored|translated|volunteered|presented|published|modelled|modeled|collected|verified|checked|counted|logged|recorded|reported|scheduled|booked|processed|updated|rebuilt|optimised|optimized|scaled|streamlined|generated|visualised|visualized|architected|prototyped|shipped|drove|grew|won|started|founded|joined|assisted|helped)\b/i;
+  /^(?:built|wrote|designed|led|ran|managed|created|developed|shipped|launched|improved|reduced|cut|saved|migrated|automated|analysed|analyzed|tested|fixed|debugged|deployed|maintained|organised|organized|coordinated|trained|taught|mentored|researched|measured|tracked|audited|cleaned|sorted|handled|served|prepared|reviewed|documented|refactored|integrated|configured|implemented|delivered|supported|tutored|translated|volunteered|presented|published|modelled|modeled|collected|verified|checked|counted|logged|recorded|reported|scheduled|booked|processed|updated|rebuilt|optimised|optimized|scaled|streamlined|generated|visualised|visualized|architected|prototyped|shipped|drove|grew|won|started|founded|joined|assisted|helped|worked|compared|ranked|evaluated|achieved|completed|participated|contributed|produced|conducted|performed|resolved|established|initiated|introduced|collaborated|negotiated|forecasted|forecast|annotated|raised|lowered|simplified|standardised|standardized|consolidated|mapped|extracted|parsed|scraped|benchmarked|tuned|provisioned|containerised|containerized|drafted|edited|advised|scored|graded|reached|accepted)\b/i;
 
 const OUTCOME =
   /\b(so that|which|result(?:ed|ing)?|reduc(?:ed|ing)|cut|sav(?:ed|ing)|fix(?:ed|ing)|resolv(?:ed|ing)|caught|flag(?:ged|ging)|correct(?:ed|ing)|found|improv(?:ed|ing)|increas(?:ed|ing)|grew|grow(?:th)?|before|after|instead|then|led to|enabl(?:ed|ing)|allow(?:ed|ing)|now)\b/i;
@@ -152,18 +152,28 @@ function readabilityChecks(facts: CvFacts, raw: string): Check[] {
   }));
 
   const bullets = facts.bullets.length;
+  const style = facts.bulletStyle;
   out.push(check({
     id: "r_bullets",
     area: "readability",
-    label: "Bullet structure",
+    label: "One achievement per line",
     points: 3,
-    share: bullets >= 3 ? 1 : bullets >= 1 ? 0.5 : facts.words >= 120 ? 0 : null,
-    found: bullets >= 3
-      ? `${bullets} bullet points were read, so the entries can be scanned line by line.`
-      : bullets >= 1
-        ? `Only ${bullets} bullet point was read; the rest of the CV is running text.`
-        : "No bullet points were read.",
-    todo: "Put each achievement on its own bullet. A paragraph of duties is skimmed past; a list of results is read.",
+    share:
+      style === "bullets" && bullets >= 3 ? 1
+        : style === "bullets" ? 0.6
+          : style === "paragraph" && bullets >= 3 ? 0.6
+            : style === "paragraph" ? 0.3
+              : facts.words >= 120 ? 0 : null,
+    found:
+      style === "bullets"
+        ? `${bullets} bullet points were read, so each entry can be scanned line by line.`
+        : style === "paragraph"
+          ? `The entries are written as ${bullets} separate lines rather than bullet points. The audit read each line as an achievement.`
+          : "No separate achievement lines were read; the entries are running prose.",
+    todo:
+      style === "bullets"
+        ? undefined
+        : "Put one achievement on each line, starting with a bullet. A reader scanning for results finds them in a list, not inside a paragraph.",
     why: "The file had too little text to judge its structure.",
   }));
 
@@ -283,7 +293,16 @@ function bulletChecks(facts: CvFacts): Check[] {
     why: "Fewer than two dated roles were read.",
   }));
 
-  const verbs = facts.bullets.filter((b) => PAST_TENSE.test(b.trim()));
+  const opensWithAction = (line: string): boolean => {
+    const text = line.trim();
+    const head = text.split(/\s+/).slice(0, 8).join(" ");
+    if (PAST_TENSE.test(head)) return true;
+    // "CreditGuard: end-to-end risk classification ... reached 0.79 ROC-AUC" —
+    // naming the project first is a normal CV pattern, not a vague duty.
+    if (/^[A-Z][\w .-]{2,40}\s*[:—–-]/.test(text) && PAST_TENSE.test(text)) return true;
+    return false;
+  };
+  const verbs = facts.bullets.filter(opensWithAction);
   out.push(check({
     id: "b_verbs",
     area: "bullets",
@@ -314,7 +333,13 @@ function bulletChecks(facts: CvFacts): Check[] {
     why: "No bullet points were read.",
   }));
 
-  const withOutcome = facts.bullets.filter((b) => OUTCOME.test(b));
+  const statesOutcome = (line: string): boolean =>
+    OUTCOME.test(line) ||
+    /\d+(?:\.\d+)?\s*%/.test(line) ||
+    /\branked\s+\d+/i.test(line) ||
+    /\bscored\s+\d/i.test(line) ||
+    /(accuracy|precision|recall|f1|roc-auc|auc|rmse|mae|latency|throughput)\D{0,14}\d/i.test(line);
+  const withOutcome = facts.bullets.filter(statesOutcome);
   out.push(check({
     id: "b_outcome",
     area: "bullets",
@@ -465,7 +490,7 @@ function evidenceChecks(facts: CvFacts, raw: string): Check[] {
     why: "No projects section was read.",
   }));
 
-  const body = `${facts.bullets.join(" ")} ${facts.experience.map((e) => e.bullets.join(" ")).join(" ")}`.toLowerCase();
+  const body = `${facts.summary} ${facts.bullets.join(" ")} ${facts.experience.map((e) => e.bullets.join(" ")).join(" ")}`.toLowerCase();
   const backed = facts.skills.filter((s) => body.includes(s.toLowerCase()));
   out.push(check({
     id: "e_skills_backed",

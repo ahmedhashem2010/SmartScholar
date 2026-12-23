@@ -72,10 +72,17 @@ export function wordCount(text: string): number {
 }
 
 function sectionKey(line: string): SectionKey | null {
-  const clean = line.trim().replace(/[:\s]+$/, "").toLowerCase();
-  if (!clean || clean.length > 42) return null;
+  const raw = line.trim().replace(/[:\s]+$/, "");
+  if (!raw || raw.length > 60) return null;
+  const clean = raw.toLowerCase();
+  // Some exporters letter-space headings ("S U M M A RY"), which breaks a
+  // plain string match. Comparing with spaces removed catches both spellings.
+  const collapsed = clean.replace(/\s+/g, "");
   for (const key of Object.keys(HEADINGS) as SectionKey[]) {
-    if (HEADINGS[key].includes(clean)) return key;
+    for (const name of HEADINGS[key]) {
+      if (clean === name) return key;
+      if (name.length >= 5 && collapsed === name.replace(/\s+/g, "")) return key;
+    }
   }
   return null;
 }
@@ -87,12 +94,12 @@ function sectionKey(line: string): SectionKey | null {
 export function trailingDate(line: string): string {
   const text = line.trim();
   const range =
-    /((?:[A-Za-z]{3,9}\.?\s+)?(?:19|20)\d{2}|(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2})\s*(?:–|-|—|to|until|through|حتى)\s*((?:[A-Za-z]{3,9}\.?\s+)?(?:19|20)\d{2}|(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2}|present|current|now|ongoing|الآن|حتى الآن)/i;
+    /((?:[A-Za-z]{3,9}\.?\s+)?(?:19|20)\d{2}|(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2}|[A-Za-z]{3,9}\.?(?=\s*(?:–|-|—)))\s*(?:–|-|—|to|until|through|حتى)\s*((?:[A-Za-z]{3,9}\.?\s+)?(?:19|20)\d{2}|(?:0?[1-9]|1[0-2])\/(?:19|20)\d{2}|present|current|now|ongoing|الآن|حتى الآن)/i;
   const hit = range.exec(text);
   if (hit) return hit[0].trim();
 
   const single = /((?:[A-Za-z]{3,9}\.?\s+)?(?:19|20)\d{2})\s*$/.exec(text);
-  if (single) return single[1].trim();
+  if (single) return (single[1] ?? "").trim();
 
   const present = /\b(present|current|ongoing|now)\b/i.exec(text);
   if (present) return present[0];
@@ -114,7 +121,7 @@ export function isMonthLevel(raw: string): boolean {
   if (/^(?:19|20)\d{2}-(?:0[1-9]|1[0-2])$/.test(first)) return true;
   const named = /^([A-Za-z]{3,9})\.?\s+((?:19|20)\d{2})$/.exec(first);
   if (named) {
-    const name = named[1].toLowerCase();
+    const name = (named[1] ?? "").toLowerCase();
     return MONTHS.some((m) => m.startsWith(name.slice(0, 3)));
   }
   return false;
@@ -126,12 +133,37 @@ export function startYear(raw: string): number | null {
   return hit ? Number(hit[0]) : null;
 }
 
+/** True when a line is nothing but a date (plus a location suffix). */
+function isDateOnly(line: string): boolean {
+  const text = line.trim();
+  const date = trailingDate(text);
+  if (!date) return false;
+  const rest = text.replace(date, "").replace(/[·•|,–—-]|remote|on-?site|hybrid/gi, "").trim();
+  return rest.length <= 12;
+}
+
+/**
+ * A line starts a new entry when it names the role and the organisation:
+ * "Role | Org", "Role — Org", or a short line followed by a date line.
+ */
+function headerParts(line: string): { label: string; org: string | null } | null {
+  const text = line.trim();
+  const pipe = text.split(/\s*[|•]\s*/).map((p) => p.trim()).filter(Boolean);
+  if (pipe.length >= 2 && pipe[0]!.length <= 90) {
+    return { label: pipe[0]!, org: pipe[1] ?? null };
+  }
+  const dash = /^(.{2,90}?)\s+(?:—|–|-)\s+(.{2,90})$/.exec(text);
+  if (dash) return { label: dash[1]!.trim(), org: dash[2]!.trim() };
+  return null;
+}
+
 function parseEntries(lines: string[]): ExperienceEntry[] {
   const entries: ExperienceEntry[] = [];
   let current: ExperienceEntry | null = null;
+  const trimmed = lines.map((l) => l.trim());
 
-  for (const raw of lines) {
-    const line = raw.trim();
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const line = trimmed[i]!;
     if (!line) continue;
 
     if (isBullet(line)) {
@@ -140,17 +172,50 @@ function parseEntries(lines: string[]): ExperienceEntry[] {
     }
 
     const date = trailingDate(line);
-    const parts = line.split(/\s*[|•]\s*/).map((p) => p.trim()).filter(Boolean);
-    const headerLike = parts.length >= 2 || Boolean(date);
+    const header = headerParts(line);
 
-    if (headerLike) {
-      const label = parts[0] ?? line;
-      const org = parts.length >= 2 ? parts[1] : null;
-      current = { label, org, dateRaw: date, bullets: [], line };
-      entries.push(current);
+    // A date on its own line belongs to the entry above it — a common export
+    // shape where the dates sit in a second column.
+    if (isDateOnly(line) && current) {
+      current.dateRaw = date;
+      continue;
+    }
+
+    const next = trimmed.slice(i + 1).find((l) => l) ?? "";
+    const followedByDate = isDateOnly(next);
+    const looksLikeHeader = Boolean(header) || (date && line.length <= 120) || (followedByDate && line.length <= 90 && !/[.!?]$/.test(line));
+
+    if (looksLikeHeader) {
+      const label = header?.label ?? line.replace(date, "").replace(/[·•|,–—-]+\s*$/, "").trim();
+      const entry: ExperienceEntry = { label, org: header?.org ?? null, dateRaw: date, bullets: [], line };
+      current = entry;
+      entries.push(entry);
+      continue;
+    }
+
+    // Paragraph-style entries: a CV exported without bullet glyphs still has
+    // one achievement per line, and those lines are what the evidence checks
+    // need to read. PDF text extraction wraps long lines, so a fragment that
+    // starts lowercase is glued back onto the line it came from — otherwise one
+    // achievement reads as three and every line-level check is wrong.
+    if (current) {
+      const prev = current.bullets[current.bullets.length - 1];
+      const wrapped =
+        prev !== undefined &&
+        (/^[a-z(]/.test(line) || (prev.length >= 70 && !/[.!?:;]$/.test(prev)));
+      if (wrapped && prev !== undefined) {
+        current.bullets[current.bullets.length - 1] = `${prev} ${line}`.replace(/\s+/g, " ");
+      } else {
+        current.bullets.push(line);
+      }
+    } else {
+      const entry: ExperienceEntry = { label: line.slice(0, 90), org: null, dateRaw: "", bullets: [], line };
+      current = entry;
+      entries.push(entry);
     }
   }
-  return entries;
+
+  return entries.filter((e) => e.label.length > 1);
 }
 
 function firstLines(lines: string[], count: number): string[] {
@@ -172,13 +237,18 @@ function readName(lines: string[]): string | null {
 }
 
 function readLocation(lines: string[]): string | null {
+  const PLACE = /([A-Za-z\u0600-\u06FF'’.-]{2,20}(?:\s+[A-Za-z\u0600-\u06FF'’.-]{2,20})?)\s*,\s*([A-Za-z\u0600-\u06FF'’.-]{2,20}(?:\s+[A-Za-z\u0600-\u06FF'’.-]{2,20})?)/;
   for (const line of firstLines(lines, 10)) {
     const t = line.trim();
-    if (/@|\d{3}/.test(t)) continue;
     if (sectionKey(t)) continue;
-    // "Cairo, Egypt" / "Damanhour, Beheira" — a comma between two word groups.
-    const m = /^([A-Za-z\u0600-\u06FF'’ .-]{2,30}),\s*([A-Za-z\u0600-\u06FF'’ .-]{2,30})$/.exec(t);
-    if (m && m[1].trim().split(/\s+/).length <= 3) return t;
+    // Contact details often share one line, separated by a middot. Split it
+    // first so a location is not lost because a phone number sat beside it.
+    for (const part of t.split(/\s*[·•|]\s*/)) {
+      const piece = part.trim();
+      if (!piece || /@/.test(piece)) continue;
+      const m = PLACE.exec(piece);
+      if (m) return piece;
+    }
   }
   return null;
 }
@@ -225,9 +295,15 @@ export function parseCv(text: string): CvFacts {
   }
 
   const education = buckets.education.map((l) => l.trim()).filter(Boolean);
+  const summary = buckets.summary.join(" ").replace(/\s+/g, " ").trim();
   const experience = parseEntries(buckets.experience);
   const projects = parseEntries(buckets.projects);
-  const bullets = lines.filter(isBullet).map(bulletText);
+  const explicit = lines.filter(isBullet).map(bulletText);
+  const entryLines = [...experience, ...projects].flatMap((e) => e.bullets);
+  // A CV written as short lines rather than bullets is still readable, so the
+  // evidence checks read those lines; `bulletStyle` keeps the difference
+  // visible to the readability check.
+  const bullets = explicit.length ? explicit : entryLines;
 
   return {
     name: readName(preamble.length ? preamble : lines),
@@ -240,6 +316,8 @@ export function parseCv(text: string): CvFacts {
     education,
     skills: Array.from(new Set(skills)),
     bullets,
+    bulletStyle: explicit.length ? "bullets" : entryLines.length ? "paragraph" : "none",
+    summary,
     sections,
     words: wordCount(normalised),
   };
