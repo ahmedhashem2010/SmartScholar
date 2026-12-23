@@ -181,7 +181,7 @@ describe("the reader's notes", () => {
     expect(notes.available && notes.paragraphs.length).toBe(0);
   });
 
-  it("says plainly that it is unavailable when no model is configured", async () => {
+  it("says plainly that it is unavailable when every provider fails", async () => {
     const saved = { ...process.env };
     delete process.env.GROQ_API_KEY;
     delete process.env.GEMINI_API_KEY;
@@ -189,9 +189,17 @@ describe("the reader's notes", () => {
     delete process.env.AI_PROVIDER_API_KEY;
     delete process.env.GOOGLE_API_KEY;
     process.env.AI_REVIEW_FALLBACK = "none";
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("offline");
+    }) as typeof fetch;
     const result = await readStatement("I want to study medicine.");
+    globalThis.fetch = realFetch;
     expect(result.available).toBe(false);
-    if (!result.available) expect(result.reason).toContain("rule checks only");
+    if (!result.available) {
+      expect(result.reason).toContain("could not be reached");
+      expect(result.reason).toContain("pollinations");
+    }
     process.env = saved;
   });
 });
