@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  createContext, useContext, useState, useEffect, useCallback, type ReactNode,
+  createContext, useContext, useState, useEffect, useCallback, useMemo, type ReactNode,
 } from "react";
 import { translate, localiseNumber, type Language } from "@/lib/i18n";
 
@@ -60,7 +60,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     setLanguage(language === "ar" ? "en" : "ar");
   }, [language, setLanguage]);
 
-  const value: LanguageContextType = {
+  const value = useMemo<LanguageContextType>(() => ({
     language,
     isRTL: language === "ar",
     toggleLanguage,
@@ -68,7 +68,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     t: (key: string) => translate(key, language),
     pick: <T,>(ar: T, en: T) => (language === "ar" ? ar : en),
     num: (n: number | string) => localiseNumber(n, language),
-  };
+  }), [language, toggleLanguage, setLanguage]);
 
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
