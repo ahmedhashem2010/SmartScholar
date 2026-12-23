@@ -56,11 +56,17 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await auditStatement(text, { limit });
-    // The reader is optional by design: with no provider key this comes back
-    // as { available: false } and the page shows the rules alone.
-    const requested = new URL(request.url).searchParams.get("reader");
-    const reader = requested === "groq" || requested === "gemini" || requested === "agentrouter" ? requested : undefined;
-    const notes = await readStatement(text, { limit }, { provider: reader });
+
+    // The rules run on submit. The reader does not: it sends the student's text
+    // to an external provider, so it only runs when the student asks for it.
+    const params = new URL(request.url).searchParams;
+    const asked = form.get("reader") === "1" || params.get("reader") !== null;
+    const requested = params.get("reader");
+    const provider =
+      requested && requested !== "on" && requested !== "1"
+        ? (requested as "groq" | "gemini" | "agentrouter" | "pollinations")
+        : undefined;
+    const notes = asked ? await readStatement(text, { limit }, { provider }) : undefined;
     return NextResponse.json({ success: true, data: { ...result, notes } });
   } catch (err) {
     if (err instanceof ExtractError) {

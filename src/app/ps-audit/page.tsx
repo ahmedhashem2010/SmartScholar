@@ -16,22 +16,18 @@ export default function StatementAuditPage() {
   const [result, setResult] = useState<AuditResult | null>(null);
   const [notes, setNotes] = useState<ReaderNotesResult | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [notesBusy, setNotesBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [lastInput, setLastInput] = useState<{ file?: File; text?: string; limit?: { value: number; unit: "words" | "characters" } } | null>(null);
 
   async function run(input: { file?: File; text?: string; limit?: { value: number; unit: "words" | "characters" } }) {
     setBusy(true);
     setError(null);
     setResult(null);
     setNotes(undefined);
+    setLastInput(input);
     try {
-      const body = new FormData();
-      if (input.file) body.append("file", input.file);
-      if (input.text) body.append("text", input.text);
-      if (input.limit) {
-        body.append("limit", String(input.limit.value));
-        body.append("limitUnit", input.limit.unit);
-      }
-      const res = await fetch("/api/ps-audit", { method: "POST", body });
+      const res = await fetch("/api/ps-audit", { method: "POST", body: buildForm(input) });
       const json = (await res.json()) as { success: boolean; data?: AuditResult; error?: string };
       if (!res.ok || !json.success || !json.data) {
         setError(json.error ?? pick("تعذّر فحص البيان.", "The audit could not read that statement."));
@@ -44,6 +40,34 @@ export default function StatementAuditPage() {
       setError(pick("انقطع الاتصال. جرّب مرة أخرى.", "The connection dropped. Try again."));
     } finally {
       setBusy(false);
+    }
+  }
+
+  function buildForm(input: { file?: File; text?: string; limit?: { value: number; unit: "words" | "characters" } }) {
+    const body = new FormData();
+    if (input.file) body.append("file", input.file);
+    if (input.text) body.append("text", input.text);
+    if (input.limit) {
+      body.append("limit", String(input.limit.value));
+      body.append("limitUnit", input.limit.unit);
+    }
+    return body;
+  }
+
+  /** The reader only runs when the student asks for it, never on submit. */
+  async function askForNotes() {
+    if (!lastInput) return;
+    setNotesBusy(true);
+    try {
+      const body = buildForm(lastInput);
+      body.append("reader", "1");
+      const res = await fetch("/api/ps-audit", { method: "POST", body });
+      const json = (await res.json()) as { success: boolean; data?: AuditResult };
+      if (res.ok && json.success && json.data) setNotes(json.data.notes);
+    } catch {
+      setNotes(undefined);
+    } finally {
+      setNotesBusy(false);
     }
   }
 
@@ -100,7 +124,7 @@ export default function StatementAuditPage() {
 
         {result ? (
           <>
-            <StatementAuditView result={result} notes={notes} />
+            <StatementAuditView result={result} notes={notes} notesBusy={notesBusy} onAskNotes={askForNotes} />
             <button
               type="button"
               onClick={() => {

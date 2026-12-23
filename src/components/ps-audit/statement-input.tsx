@@ -61,8 +61,8 @@ export function StatementInput({ onRun, busy }: StatementInputProps) {
           />
           <p className="mt-2 text-xs text-default-500">
             {pick(
-              `${words} كلمة. النص يُقرأ ولا يُحفظ.`,
-              `${words} ${words === 1 ? "word" : "words"}. The text is read and not stored.`
+              `${words} كلمة. هذا الموقع لا يحفظ نصك.`,
+              `${words} ${words === 1 ? "word" : "words"}. This site does not store your text.`
             )}
           </p>
         </div>

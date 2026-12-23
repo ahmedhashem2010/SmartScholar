@@ -10,7 +10,7 @@
  * unavailable and the page runs on the rules alone.
  */
 
-import { getFallbackProvider, getModel, getProvider, getProviderKey, ProviderError, type ProviderName } from "@/lib/ai-providers";
+import { getModel, getProvider, getProviderKey, ProviderError, type ProviderName } from "@/lib/ai-providers";
 import { CRITERIA } from "./rubric";
 
 export interface ParagraphNote {
@@ -42,18 +42,29 @@ export interface Priority {
   why: string;
 }
 
+/**
+ * A provider that needs no key at all. It is the last link in the chain, so a
+ * real key always wins, and it exists because a deployment can have no usable
+ * key and still owe the student a reader.
+ */
+export type KeylessProvider = "pollinations";
+export type ReaderProvider = ProviderName | KeylessProvider;
+
 export interface ReaderNotes {
   available: true;
   paragraphs: ParagraphNote[];
   notes: SentenceNote[];
   priorities: Priority[];
-  provider: ProviderName;
+  provider: ReaderProvider;
   model: string;
 }
 
 export interface ReaderNotesUnavailable {
   available: false;
+  /** One line for the page. Plain, short, no provider internals. */
   reason: string;
+  /** What was tried, for logs and for the status route. Never rendered. */
+  detail?: string;
 }
 
 export type ReaderNotesResult = ReaderNotes | ReaderNotesUnavailable;
@@ -66,22 +77,24 @@ const CRITERION_IDS = CRITERIA.map((c) => c.id);
  * (AgentRouter now returns a WAF page to anything that is not a browser) while
  * another key sits unused in the same environment.
  */
-export const PROVIDER_ORDER: ProviderName[] = ["groq", "gemini", "agentrouter"];
+export const PROVIDER_ORDER: ReaderProvider[] = ["groq", "gemini", "agentrouter", "pollinations"];
 
 /** Which providers have a key present. Booleans only: never the values. */
-export function providerKeyPresence(): Record<ProviderName, boolean> {
+export function providerKeyPresence(): Record<ReaderProvider, boolean> {
   return {
     groq: Boolean(getProviderKey("groq")),
     gemini: Boolean(getProviderKey("gemini")),
     agentrouter: Boolean(getProviderKey("agentrouter")),
+    // No key by design, so it is always available to try.
+    pollinations: true,
   };
 }
 
 /** One tiny call per provider, to see which ones answer with JSON. */
-export async function probeProviders(): Promise<Record<ProviderName, "no-key" | "json" | "non-json">> {
-  const out = {} as Record<ProviderName, "no-key" | "json" | "non-json">;
+export async function probeProviders(): Promise<Record<ReaderProvider, "no-key" | "json" | "non-json">> {
+  const out = {} as Record<ReaderProvider, "no-key" | "json" | "non-json">;
   for (const provider of PROVIDER_ORDER) {
-    if (!getProviderKey(provider)) {
+    if (provider !== "pollinations" && !getProviderKey(provider as ProviderName)) {
       out[provider] = "no-key";
       continue;
     }
@@ -141,13 +154,16 @@ export function buildUserPrompt(statement: string, context: { limit?: { value: n
 }
 
 /** One call to the configured provider. Throws ProviderError. */
-async function callModel(system: string, user: string, provider: ProviderName, maxTokens = 3000): Promise<unknown> {
-  const key = getProviderKey(provider);
-  if (!key) throw new ProviderError("config", provider, "no key");
-  const model = getModel(provider);
+async function callModel(system: string, user: string, provider: ReaderProvider, maxTokens = 3000, corrective = false): Promise<unknown> {
+  const keyless = provider === "pollinations";
+  const key = keyless ? "keyless" : getProviderKey(provider as ProviderName);
+  if (!key) throw new ProviderError("config", provider as ProviderName, "no key");
+  const model = keyless ? "openai" : getModel(provider as ProviderName);
 
   const url =
-    provider === "gemini"
+    provider === "pollinations"
+      ? "https://text.pollinations.ai/openai"
+      : provider === "gemini"
       ? `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`
       : provider === "agentrouter"
         ? "https://agentrouter.org/v1/chat/completions"
@@ -155,20 +171,26 @@ async function callModel(system: string, user: string, provider: ProviderName, m
 
   const headers: Record<string, string> = { "content-type": "application/json" };
   if (provider === "gemini") headers["x-goog-api-key"] = key;
-  else headers.authorization = `Bearer ${key}`;
+  else if (!keyless) headers.authorization = `Bearer ${key}`;
+
+  // A weaker model occasionally quotes a phrase inside a string without
+  // escaping it, which is not JSON. Ask once more, plainly, before giving up.
+  const ask = corrective
+    ? `${user}\n\nYour previous reply was not valid JSON. Return JSON only. Escape every double quote inside a string as \\" and do not use quotation marks for emphasis.`
+    : user;
 
   const body =
     provider === "gemini"
       ? {
           systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: user }] }],
+          contents: [{ role: "user", parts: [{ text: ask }] }],
           generationConfig: { responseMimeType: "application/json", temperature: 0.4, maxOutputTokens: maxTokens },
         }
       : {
           model,
           messages: [
             { role: "system", content: system },
-            { role: "user", content: user },
+            { role: "user", content: ask },
           ],
           response_format: { type: "json_object" },
           temperature: 0.4,
@@ -178,9 +200,10 @@ async function callModel(system: string, user: string, provider: ProviderName, m
   const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
   const raw = await res.text();
   const looksJson = raw.trimStart().startsWith("{");
-  if (res.status === 429) throw new ProviderError("capacity", provider, raw.slice(0, 300));
-  if (res.status >= 500) throw new ProviderError("upstream", provider, raw.slice(0, 300));
-  if (!res.ok) throw new ProviderError("config", provider, raw.slice(0, 300));
+  // 402 is a quota or a free-tier meter, which is capacity, not a bad request.
+  if (res.status === 429 || res.status === 402) throw new ProviderError("capacity", provider as ProviderName, raw.slice(0, 300));
+  if (res.status >= 500) throw new ProviderError("upstream", provider as ProviderName, raw.slice(0, 300));
+  if (!res.ok) throw new ProviderError("config", provider as ProviderName, raw.slice(0, 300));
   // A 200 that is not JSON is a page, not an answer: a proxy, a challenge or a
   // block. Say which provider and which status, so it can be fixed rather than
   // guessed at.
@@ -189,7 +212,7 @@ async function callModel(system: string, user: string, provider: ProviderName, m
     const head = raw.replace(/\s+/g, " ").trim().slice(0, 120);
     throw new ProviderError(
       "upstream",
-      provider,
+      provider as ProviderName,
       `${provider} answered ${res.status} ${res.headers.get("content-type") ?? "with an unknown type"}${where}, not JSON: ${head}`
     );
   }
@@ -205,7 +228,8 @@ async function callModel(system: string, user: string, provider: ProviderName, m
   try {
     return JSON.parse(text);
   } catch {
-    throw new ProviderError("malformed", provider, text.slice(0, 300));
+    if (!corrective) return callModel(system, user, provider, maxTokens, true);
+    throw new ProviderError("malformed", provider as ProviderName, text.slice(0, 300));
   }
 }
 
@@ -218,7 +242,7 @@ function str(value: unknown, max = 600): string {
  * statement actually contains, criteria that exist in the rubric, and no more
  * than the caps. A model that invents a quote loses that note.
  */
-export function validateNotes(raw: unknown, statement: string, provider: ProviderName, model: string): ReaderNotes {
+export function validateNotes(raw: unknown, statement: string, provider: ReaderProvider, model: string): ReaderNotes {
   const flat = statement.replace(/\s+/g, " ").trim();
   const obj = (raw ?? {}) as Record<string, unknown>;
   const paragraphs: ParagraphNote[] = [];
@@ -274,43 +298,47 @@ export function validateNotes(raw: unknown, statement: string, provider: Provide
 export async function readStatement(
   statement: string,
   context: { limit?: { value: number; unit: "words" | "characters" }; programme?: string } = {},
-  options: { provider?: ProviderName } = {}
+  options: { provider?: ReaderProvider } = {}
 ): Promise<ReaderNotesResult> {
   // `options.provider` exists so one deployment can be compared model against
-  // model (`?reader=agentrouter`). It only selects among providers that already
-  // have a key configured; it can never supply one.
-  const primary = options.provider ?? getProvider();
-  if (!getProviderKey(primary)) {
-    const fallback = options.provider ? getProvider() : getFallbackProvider();
-    if (!fallback || !getProviderKey(fallback)) {
-      return { available: false, reason: "No model key is configured, so this page is showing the rule checks only." };
-    }
-  }
-
+  // model (`?reader=agentrouter`). It only selects the order providers are
+  // tried in; it can never supply a key. The keyless provider is always last, so
+  // a deployment with no usable key still gets a reader attempt.
   const system = buildSystemPrompt();
   const user = buildUserPrompt(statement, context);
 
   // The requested provider first, then every other provider that holds a key, in
   // a fixed order. A provider that answers with a page instead of JSON is a
   // provider failure, not a dead end.
-  const order: ProviderName[] = [];
-  for (const candidate of [options.provider, getProvider(), ...PROVIDER_ORDER]) {
+  const order: ReaderProvider[] = [];
+  for (const candidate of [options.provider, getProvider(), ...PROVIDER_ORDER] as (ReaderProvider | undefined)[]) {
     if (candidate && !order.includes(candidate)) order.push(candidate);
   }
 
   const attempts: string[] = [];
+  let metered = false;
+  let keyed = false;
   for (const provider of order) {
-    if (!getProviderKey(provider)) {
+    if (provider !== "pollinations" && !getProviderKey(provider as ProviderName)) {
       attempts.push(`${provider}: no key`);
       continue;
     }
+    keyed = true;
     try {
       const raw = await callModel(system, user, provider);
-      return validateNotes(raw, statement, provider, getModel(provider));
+      return validateNotes(raw, statement, provider, getModel(provider as ProviderName));
     } catch (error) {
+      if (error instanceof ProviderError && error.kind === "capacity") metered = true;
       attempts.push(`${provider}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { available: false, reason: `The reader could not be reached just now. Tried ${attempts.join("; ")}.` };
+
+  // The page gets one short line. The provider internals stay in `detail`.
+  const reason = !keyed
+    ? "No model is configured on this site yet, so the notes cannot be written."
+    : metered
+      ? "The reader is busy right now. Try again in a minute."
+      : "The reader could not be reached just now. The rule checks above still stand.";
+  return { available: false, reason, detail: attempts.join("; ") };
 
 }
