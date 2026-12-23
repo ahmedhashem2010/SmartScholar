@@ -32,6 +32,15 @@ function mockGenerateLink(result: { data?: unknown; error: Error | null }) {
   });
 }
 
+/** The signup route calls generateLink twice for an existing address: once to
+ *  discover it exists, then once to re-mint the confirmation token. */
+function mockGenerateLinkSequence(results: { data?: unknown; error: Error | null }[]) {
+  const generateLink = vi.fn();
+  for (const result of results) generateLink.mockResolvedValueOnce(result);
+  generateLink.mockResolvedValue(results[results.length - 1]);
+  createClient.mockReturnValue({ auth: { admin: { generateLink } } });
+}
+
 function signupBody(overrides: Record<string, unknown> = {}) {
   return {
     email: "Student@Example.com",
@@ -71,8 +80,35 @@ describe("POST /api/auth/signup — no email-enumeration oracle", () => {
     expect(sendEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("responds identically when the address is already registered, and sends no email", async () => {
-    mockGenerateLink({ data: null, error: new Error("User already registered") });
+  it("sends one confirmation email to an existing unconfirmed address, and answers identically", async () => {
+    mockGenerateLinkSequence([
+      { data: null, error: new Error("User already registered") },
+      {
+        data: {
+          properties: { hashed_token: "reminted-token" },
+          user: { user_metadata: { name: "Test Student" } },
+        },
+        error: null,
+      },
+    ]);
+
+    const res = await postSignup(signupBody());
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      email: "student@example.com",
+    });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "student@example.com" })
+    );
+  });
+
+  it("sends nothing and answers identically when the existing address is already confirmed", async () => {
+    mockGenerateLinkSequence([
+      { data: null, error: new Error("User already registered") },
+      { data: null, error: new Error("User already confirmed") },
+    ]);
 
     const res = await postSignup(signupBody());
     expect(res.status).toBe(200);

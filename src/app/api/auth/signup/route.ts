@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type GenerateLinkParams } from "@supabase/supabase-js";
 import { sendEmail } from "@/lib/email";
 import { confirmSignupHtml } from "@/lib/email-templates";
 import {
@@ -113,15 +113,66 @@ export async function POST(req: NextRequest) {
     // old 409 + `code: "email_exists"` response was an enumeration oracle, so
     // we reply with exactly the same success payload a fresh signup returns.
     //
-    // No email is sent on this path. Sending one would both burn Zoho's daily
-    // quota for address probes and turn delivery timing into an oracle. A user
-    // who genuinely owns the address recovers through the login/verify resend
-    // flow (see /api/auth/resend-verification), which is anti-enumeration by
-    // design and returns an identical success response for every address.
+    // WHAT WAS WRONG HERE: this branch used to answer success and send nothing,
+    // so a student whose first confirmation mail was lost — filtered to spam,
+    // typo'd, or sent while mail was misconfigured — hit a dead end. Every
+    // retry promised an email that could never arrive, and the only recovery
+    // was a separate resend screen they had no reason to look for.
+    //
+    // So we now re-mint a signup confirmation token for the existing user and
+    // mail it, the same way /api/auth/resend-verification does. GoTrue's
+    // admin.generateLink re-issues a signup confirmation for an *unconfirmed*
+    // user and rejects only an already-confirmed one, which needs no mail. No
+    // password is passed, so this can neither create nor alter an account.
+    //
+    // The response stays byte-identical to a fresh signup, including when the
+    // mail fails: a different status or body on this path would be exactly the
+    // enumeration oracle we removed.
     if (/already been registered|already registered|email_exists/i.test(error.message)) {
       console.warn(
-        `[signup] Address already registered — replying as success (anti-enumeration): ${cleanEmail}`
+        `[signup] Address already registered — sending a fresh confirmation (anti-enumeration): ${cleanEmail}`
       );
+      try {
+        const again = await supabase.auth.admin.generateLink({
+          type: "signup",
+          email: cleanEmail,
+        } as GenerateLinkParams);
+        const againToken = again.data?.properties?.hashed_token;
+
+        if (again.error || !againToken) {
+          // Already confirmed, or GoTrue declined. Nothing to send, and the
+          // caller still gets the same answer.
+          console.warn(
+            `[signup] no confirmation re-minted for ${cleanEmail}: ${again.error?.message ?? "no token"}`
+          );
+        } else {
+          const existingName =
+            (typeof again.data?.user?.user_metadata?.name === "string" &&
+              again.data.user.user_metadata.name) ||
+            cleanName ||
+            (emailLang === "en" ? "there" : "بك");
+          const againUrl =
+            `${siteUrl}/auth/confirm` +
+            `?token_hash=${encodeURIComponent(againToken)}` +
+            `&type=email&next=${encodeURIComponent("/onboarding")}`;
+          const resent = await sendEmail({
+            to: cleanEmail,
+            subject:
+              emailLang === "en"
+                ? "Confirm your SmartScholar account"
+                : "أكّد بريدك الإلكتروني · Confirm your SmartScholar account",
+            html: confirmSignupHtml(existingName, againUrl, emailLang),
+          });
+          if (!resent.sent) {
+            console.error(
+              `[signup] existing address ${cleanEmail}: confirmation email failed: ${resent.reason}`
+            );
+          }
+        }
+      } catch (resendError) {
+        // Never let the mail path change the answer.
+        console.error(`[signup] existing address ${cleanEmail}: ${resendError}`);
+      }
       return NextResponse.json({ success: true, email: cleanEmail });
     }
     return NextResponse.json({ error: error.message }, { status: 400 });
