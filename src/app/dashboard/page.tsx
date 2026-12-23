@@ -676,7 +676,7 @@ export default function DashboardPage() {
     return () => {
       cancelled = true;
     };
-  }, [profile]);
+  }, [profile, pick]);
 
   const firstName = profile?.displayName?.split(" ")[0] ?? "";
   const bestFit = matches.length > 0 ? matches[0]!.fitScore : null;
