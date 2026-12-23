@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { auditStatement } from "@/lib/ps-audit";
 import { RULES, RUBRIC_VERSION, SOURCES } from "@/lib/ps-audit/rubric";
 import { splitSentences } from "@/lib/ps-audit/engine";
+import { readStatement, validateNotes } from "@/lib/ps-audit/ai";
 
 /* Fixtures written for this test. */
 
@@ -144,5 +145,53 @@ describe("reading", () => {
     expect(result.facts.words).toBeGreaterThan(150);
     expect(result.facts.paragraphs).toBeGreaterThan(3);
     expect(result.facts.characters).toBe(CLEAN.length);
+  });
+});
+
+describe("the reader's notes", () => {
+  it("keeps only notes that quote the student's own words", () => {
+    const statement = "I have always been passionate about helping people. I want to study medicine.";
+    const raw = {
+      paragraphs: [{ index: 1, does: "It states a preference.", earns: true }],
+      notes: [
+        { sentence: "I have always been passionate about helping people.", problem: "Generic.", fix: "Name the moment.", criterion: "C2_specificity_evidence" },
+        { sentence: "A sentence that is not in the essay.", problem: "Invented.", fix: "Nothing.", criterion: "C2_specificity_evidence" },
+        { sentence: "I want to study medicine.", problem: "Asserted.", fix: "Say what started it.", criterion: "NOT_A_CRITERION" },
+      ],
+      priorities: [{ change: "Open on the moment.", criterion: "C2_specificity_evidence", why: "It is the whole essay." }],
+    };
+    const notes = validateNotes(raw, statement, "groq", "test-model");
+    expect(notes.available).toBe(true);
+    expect(notes.notes).toHaveLength(1);
+    expect(notes.notes[0]!.sentence).toContain("passionate");
+    expect(notes.priorities[0]!.criterion).toBe("C2_specificity_evidence");
+    expect(notes.paragraphs[0]!.does).toBe("It states a preference.");
+  });
+
+  it("caps what it will render and ignores unusable entries", () => {
+    const statement = "One sentence only.";
+    const raw = {
+      notes: Array.from({ length: 20 }, () => ({ sentence: "One sentence only.", problem: "p", fix: "f", criterion: "C1_purpose_fit" })),
+      priorities: Array.from({ length: 20 }, () => ({ change: "c", criterion: "C1_purpose_fit", why: "w" })),
+      paragraphs: "not an array",
+    };
+    const notes = validateNotes(raw, statement, "groq", "test-model");
+    expect(notes.available && notes.notes.length).toBe(8);
+    expect(notes.available && notes.priorities.length).toBe(4);
+    expect(notes.available && notes.paragraphs.length).toBe(0);
+  });
+
+  it("says plainly that it is unavailable when no model is configured", async () => {
+    const saved = { ...process.env };
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.AGENTROUTER_API_KEY;
+    delete process.env.AI_PROVIDER_API_KEY;
+    delete process.env.GOOGLE_API_KEY;
+    process.env.AI_REVIEW_FALLBACK = "none";
+    const result = await readStatement("I want to study medicine.");
+    expect(result.available).toBe(false);
+    if (!result.available) expect(result.reason).toContain("rule checks only");
+    process.env = saved;
   });
 });

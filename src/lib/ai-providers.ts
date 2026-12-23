@@ -131,6 +131,11 @@ export function getModel(provider: ProviderName): string {
   return DEFAULT_MODELS[provider];
 }
 
+/** The key for a provider, or "" when none is configured. */
+export function getProviderKey(provider: ProviderName): string {
+  return getApiKey(provider);
+}
+
 function getApiKey(provider: ProviderName): string {
   const key =
     provider === "groq"
