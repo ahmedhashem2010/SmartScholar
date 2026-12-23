@@ -150,7 +150,13 @@ async function callModel(system: string, user: string, provider: ProviderName): 
   // block. Say which provider and which status, so it can be fixed rather than
   // guessed at.
   if (!looksJson) {
-    throw new ProviderError("upstream", provider, `${provider} answered ${res.status} with ${res.headers.get("content-type") ?? "an unknown type"}, not JSON.`);
+    const where = res.url && res.url !== url ? ` from ${res.url}` : "";
+    const head = raw.replace(/\s+/g, " ").trim().slice(0, 120);
+    throw new ProviderError(
+      "upstream",
+      provider,
+      `${provider} answered ${res.status} ${res.headers.get("content-type") ?? "with an unknown type"}${where}, not JSON: ${head}`
+    );
   }
 
   const parsed = JSON.parse(raw) as Record<string, unknown>;
