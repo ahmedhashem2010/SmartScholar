@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileUp, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,6 +25,23 @@ export function UploadCard({ onRun, busy }: UploadCardProps) {
   const [file, setFile] = useState<File | null>(null);
   const [target, setTarget] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [aiNotes, setAiNotes] = useState(false);
+
+  // Whether the model layer is on decides whether the copy below may say the
+  // text leaves the server. Without a key it does not, and claiming otherwise
+  // would be a lie about what happens to a CV.
+  useEffect(() => {
+    let live = true;
+    fetch("/api/cv-audit")
+      .then((r) => r.json())
+      .then((j) => {
+        if (live && j?.data?.aiNotes) setAiNotes(true);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   function choose(next: File | null) {
     if (!next) return;
@@ -59,6 +76,14 @@ export function UploadCard({ onRun, busy }: UploadCardProps) {
           <p className="text-sm text-default-500">
             {pick("PDF أو DOCX أو TXT، حتى ٥ ميجابايت. الملف يُقرأ ولا يُحفظ.", "PDF, DOCX or TXT, up to 5 MB. The file is read and not stored.")}
           </p>
+          {aiNotes ? (
+            <p className="text-xs leading-relaxed text-default-500">
+              {pick(
+                "ملاحظات الكتابة يكتبها مزوّد ذكاء اصطناعي خارجي: يُرسل نص سيرتك إليه بعد حذف اسمك وبريدك وهاتفك وروابطك، وقد يحتفظ به لفترة قصيرة. لا يُرسل شيء قبل أن تضغط «افحص سيرتي».",
+                "The writing notes are written by an external AI provider: your CV's text is sent to it with your name, email, phone and links removed, and that provider may keep it briefly. Nothing is sent until you press Run the audit."
+              )}
+            </p>
+          ) : null}
         </div>
         <input
           ref={inputRef}
