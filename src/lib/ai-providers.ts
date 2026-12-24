@@ -42,11 +42,18 @@ export type ReviewProvider = ProviderName | "pollinations";
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;
   readonly provider: ReviewProvider;
-  constructor(kind: ProviderErrorKind, provider: ReviewProvider, message: string) {
+  /**
+   * The gateway answered, and it refused the model itself (HTTP 400/404):
+   * "Application not found", "model not supported". That is not a bad key and
+   * not a transient outage, so the keyless reader is worth trying instead.
+   */
+  readonly modelRejected?: boolean;
+  constructor(kind: ProviderErrorKind, provider: ReviewProvider, message: string, modelRejected = false) {
     super(message);
     this.name = "ProviderError";
     this.kind = kind;
     this.provider = provider;
+    if (modelRejected) this.modelRejected = true;
   }
 }
 
@@ -720,7 +727,12 @@ async function callAgentRouter(prompt: string, model: string): Promise<unknown> 
     if (res.status === 400 || res.status === 404) {
       // Usually a model this account's group cannot serve, or one that only
       // serves /v1/responses.
-      throw new ProviderError("config", "agentrouter", `AgentRouter rejected model "${model}" (HTTP ${res.status}): ${message}`);
+      throw new ProviderError(
+        "config",
+        "agentrouter",
+        `AgentRouter rejected model "${model}" (HTTP ${res.status}): ${message}`,
+        true
+      );
     }
     throw new ProviderError("upstream", "agentrouter", `AgentRouter returned HTTP ${res.status}: ${message}`);
   }
@@ -883,9 +895,14 @@ export async function runReview(
       }
     }
 
-    // Last link. Every keyed route is exhausted or rejected its own model, and
-    // the student is still waiting for a review of a document they just
-    // uploaded. This is the same order the statement reader uses.
+    // Last link, and only where it is the right answer: the configured gateway
+    // refused its own model, or no provider holds a key at all. A bad key, a
+    // rate limit or a malformed answer keeps its own meaning, because those
+    // are what an operator has to see.
+    const modelRejected = primaryError instanceof ProviderError && primaryError.modelRejected === true;
+    const nothingKeyed = !hasAnyProviderKey();
+    if (!modelRejected && !nothingKeyed) throw primaryError;
+
     const { text: body, truncated } = truncateInput(text);
     const prompt = buildReviewPrompt(body, documentType, truncated, stage);
     console.warn(`[ai-providers] using the keyless reader after ${primary} failed (${kind})`);
