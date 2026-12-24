@@ -411,9 +411,14 @@
   /* Navy ground with a single warm gold bloom. The old version had a teal
      glow AND an amber glow fighting each other over a teal gradient — three
      light sources, which is two more than a calm surface can carry. */
+  /* The colours are literals on purpose. In dark mode `--primary-700/800/900`
+     flip to near-white, because there they are *text* colours; used as a
+     background they turned this band into a white box with white text on it,
+     which is what the review page's score card looked like. A brand band is
+     navy in both themes, so it is painted navy in both themes. */
   background:
-    radial-gradient(ellipse 55% 75% at 82% 12%, rgb(var(--secondary-500) / 0.22), transparent 62%),
-    linear-gradient(135deg, rgb(var(--primary-900)) 0%, rgb(var(--primary-700)) 100%);
+    radial-gradient(ellipse 55% 75% at 82% 12%, rgb(198 161 75 / 0.22), transparent 62%),
+    linear-gradient(135deg, #0d1a2d 0%, #1f3d63 100%);
 }
 
 .brand-band-soft {

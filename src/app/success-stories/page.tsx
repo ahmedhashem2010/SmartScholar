@@ -107,7 +107,7 @@ export default function SuccessStoriesPage() {
 
   return (
     <div className="page-container py-8 space-y-8">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-700 to-primary-900 p-6 sm:p-8 text-white">
+      <div className="relative overflow-hidden rounded-2xl brand-band p-6 sm:p-8 text-white">
         <div className="relative z-10">
           <div className="flex items-center gap-2 mb-1">
             <Sparkles className="h-4 w-4 text-yellow-300" />
