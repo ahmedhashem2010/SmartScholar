@@ -502,10 +502,10 @@ function AppProgressRow({ app }: { app: Application }) {
     return (
       <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4">
         <div className="flex items-center justify-between gap-3">
-          <p className="truncate text-sm font-semibold text-muted-foreground">
+          <p className="min-w-0 truncate text-sm font-semibold text-muted-foreground">
             {pick("المنحة لم تعد متاحة", "Scholarship no longer available")}
           </p>
-          <StatusBadge status={app.status} />
+          <StatusBadge status={app.status} className="shrink-0" />
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           {pick("أُزيلت هذه المنحة من قائمة المنح.", "This scholarship was removed from the catalog.")}
@@ -520,10 +520,10 @@ function AppProgressRow({ app }: { app: Application }) {
       className="group rounded-xl border border-border bg-card p-4 transition hover:border-secondary-500/40"
     >
       <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-sm font-semibold text-foreground">
+        <p className="min-w-0 truncate text-sm font-semibold text-foreground">
           {pick(app.scholarship.nameAr, app.scholarship.nameEn)}
         </p>
-        <StatusBadge status={app.status} />
+        <StatusBadge status={app.status} className="shrink-0" />
       </div>
       <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
         <div
