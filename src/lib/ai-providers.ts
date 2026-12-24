@@ -36,21 +36,31 @@ export type ProviderName = "groq" | "gemini" | "agentrouter";
  */
 export type ProviderErrorKind = "config" | "capacity" | "upstream" | "malformed";
 
+/** Providers a review can come back from: the keyed ones, plus the keyless last link. */
+export type ReviewProvider = ProviderName | "pollinations";
+
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;
-  readonly provider: ProviderName;
-  constructor(kind: ProviderErrorKind, provider: ProviderName, message: string) {
+  readonly provider: ReviewProvider;
+  /**
+   * The gateway answered, and it refused the model itself (HTTP 400/404):
+   * "Application not found", "model not supported". That is not a bad key and
+   * not a transient outage, so the keyless reader is worth trying instead.
+   */
+  readonly modelRejected?: boolean;
+  constructor(kind: ProviderErrorKind, provider: ReviewProvider, message: string, modelRejected = false) {
     super(message);
     this.name = "ProviderError";
     this.kind = kind;
     this.provider = provider;
+    if (modelRejected) this.modelRejected = true;
   }
 }
 
 export interface ReviewProviderResult {
   /** Raw parsed JSON. Validation happens in ai-review.ts. */
   review: unknown;
-  provider: ProviderName;
+  provider: ReviewProvider;
   model: string;
   /** Set when the configured primary provider was out of capacity. */
   fallbackFrom?: ProviderName;
@@ -717,7 +727,12 @@ async function callAgentRouter(prompt: string, model: string): Promise<unknown> 
     if (res.status === 400 || res.status === 404) {
       // Usually a model this account's group cannot serve, or one that only
       // serves /v1/responses.
-      throw new ProviderError("config", "agentrouter", `AgentRouter rejected model "${model}" (HTTP ${res.status}): ${message}`);
+      throw new ProviderError(
+        "config",
+        "agentrouter",
+        `AgentRouter rejected model "${model}" (HTTP ${res.status}): ${message}`,
+        true
+      );
     }
     throw new ProviderError("upstream", "agentrouter", `AgentRouter returned HTTP ${res.status}: ${message}`);
   }
@@ -763,6 +778,65 @@ async function callAgentRouter(prompt: string, model: string): Promise<unknown> 
   return parsed;
 }
 
+/**
+ * The keyless provider, the last link in the chain.
+ *
+ * It needs no key and no account, and it meters roughly one reply at a time per
+ * network. It exists because the alternative is what the site did until now:
+ * a student uploads a document, the only keyed gateway rejects its own model
+ * with HTTP 404, and the review never runs. A slower answer beats no answer.
+ */
+const KEYLESS_REVIEW_URL = "https://text.pollinations.ai/openai";
+
+async function callPollinations(prompt: string): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(KEYLESS_REVIEW_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai",
+        temperature: 0,
+        max_tokens: MAX_OUTPUT_TOKENS.agentrouter,
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+      signal: AbortSignal.timeout(timeoutMs()),
+    });
+  } catch (e) {
+    const name = e instanceof Error ? e.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new ProviderError("upstream", "pollinations", "The document reader timed out. Try again in a moment.");
+    }
+    throw new ProviderError("upstream", "pollinations", "The document reader could not be reached. Try again in a moment.");
+  }
+
+  const body = await res.text().catch(() => "");
+  // 402 is a free-tier meter, which is capacity rather than a bad request.
+  if (res.status === 429 || res.status === 402) {
+    throw new ProviderError("capacity", "pollinations", "The document reader is busy right now.");
+  }
+  if (!res.ok) {
+    throw new ProviderError("upstream", "pollinations", "The document reader could not answer right now.");
+  }
+
+  let payload: { choices?: { message?: { content?: string } }[] };
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new ProviderError("upstream", "pollinations", "The document reader did not answer with JSON.");
+  }
+  const content = payload.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new ProviderError("upstream", "pollinations", "The document reader returned an empty answer.");
+  }
+  const parsed = parseJsonLoose(content);
+  if (parsed === null) {
+    throw new ProviderError("malformed", "pollinations", "The document reader answered with text that is not a review.");
+  }
+  return parsed;
+}
+
 async function callProvider(
   provider: ProviderName,
   text: string,
@@ -798,38 +872,67 @@ export async function runReview(
   stage?: CandidateStageInfo
 ): Promise<ReviewProviderResult> {
   const primary = getProvider();
+  const kindOf = (e: unknown) => (e instanceof ProviderError ? e.kind : null);
+
   try {
     return await callProvider(primary, text, documentType, stage);
-  } catch (e) {
+  } catch (primaryError) {
     const fallback = getFallbackProvider();
-    const kind = e instanceof ProviderError ? e.kind : null;
-    const eligible = kind === "capacity" || kind === "upstream";
+    const kind = kindOf(primaryError);
     const canFallBack =
       fallback !== null &&
       fallback !== primary &&
-      eligible &&
+      (kind === "capacity" || kind === "upstream") &&
       Boolean(getApiKey(fallback));
 
-    if (!canFallBack) {
-      // A fallback that is configured but has no key is a deployment mistake.
-      // Say so, instead of showing the primary's gateway error and leaving the
-      // operator to guess why the safety net did not catch them.
-      if (fallback !== null && fallback !== primary && eligible && !getApiKey(fallback)) {
-        throw new ProviderError(
-          "config",
-          primary,
-          `${e instanceof Error ? e.message : String(e)} ` +
-            `(${fallback} is configured as the fallback provider but its API key is missing from the server environment.)`
-        );
+    if (canFallBack) {
+      console.warn(`[ai-providers] ${primary} failed (${kind}); falling back to ${fallback}`);
+      try {
+        const result = await callProvider(fallback!, text, documentType, stage);
+        return { ...result, fallbackFrom: primary };
+      } catch (fallbackError) {
+        console.warn(`[ai-providers] fallback ${fallback} also failed; trying the keyless reader`);
       }
-      throw e;
     }
 
-    console.warn(
-      `[ai-providers] ${primary} failed (${kind}); falling back to ${fallback}`
-    );
-    const result = await callProvider(fallback, text, documentType, stage);
-    return { ...result, fallbackFrom: primary };
+    // A fallback that is configured but has no key is a deployment mistake.
+    // Say so, instead of showing the primary's gateway error and leaving the
+    // operator to guess why the safety net did not catch them.
+    if (
+      fallback !== null &&
+      fallback !== primary &&
+      (kind === "capacity" || kind === "upstream") &&
+      !getApiKey(fallback)
+    ) {
+      throw new ProviderError(
+        "config",
+        primary,
+        `${primaryError instanceof Error ? primaryError.message : String(primaryError)} ` +
+          `(${fallback} is configured as the fallback provider but its API key is missing from the server environment.)`
+      );
+    }
+
+    // Last link, and only where it is the right answer: the configured gateway
+    // refused its own model, or no provider holds a key at all. A bad key, a
+    // rate limit or a malformed answer keeps its own meaning, because those
+    // are what an operator has to see.
+    const modelRejected = primaryError instanceof ProviderError && primaryError.modelRejected === true;
+    const nothingKeyed = !hasAnyProviderKey();
+    if (!modelRejected && !nothingKeyed) throw primaryError;
+
+    const { text: body, truncated } = truncateInput(text);
+    const prompt = buildReviewPrompt(body, documentType, truncated, stage);
+    console.warn(`[ai-providers] using the keyless reader after ${primary} failed (${kind})`);
+    try {
+      const review = await callPollinations(prompt);
+      return { review, provider: "pollinations", model: "openai", fallbackFrom: primary };
+    } catch (keylessError) {
+      // The keyless link is a last resort, not a replacement for the contract:
+      // when it cannot answer either, the caller still gets the reason the
+      // configured provider failed, which is the one an operator can act on.
+      console.warn("[ai-providers] keyless reader also failed");
+      throw primaryError;
+    }
   }
 }
 

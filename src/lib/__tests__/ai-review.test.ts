@@ -192,20 +192,23 @@ describe("reviewDocument — review service success path", () => {
 });
 
 describe("reviewDocument — configuration", () => {
-  it("with no external URL and no provider key, fails as a config error before any request", async () => {
-    const calls = mockFetch([reviewScore(JSON.stringify(validReview))]);
+  it("with no provider key, falls through to the keyless reader instead of failing", async () => {
+    const calls = mockFetch([
+      {
+        url: "text.pollinations.ai",
+        body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(validReview) } }] }),
+      },
+    ]);
     delete process.env.AI_REVIEW_SERVICE_URL;
     delete process.env.GROQ_API_KEY;
     delete process.env.GEMINI_API_KEY;
     delete process.env.AI_PROVIDER_API_KEY;
 
-    await expect(reviewDocument("Some CV text", "CV")).rejects.toThrow(
-      AiConfigError
-    );
-    await expect(reviewDocument("Some CV text", "CV")).rejects.toThrow(
-      /GROQ_API_KEY|GEMINI_API_KEY/
-    );
-    expect(calls).toHaveLength(0);
+    const result = await reviewDocument("Some CV text", "CV");
+
+    expect(result).toEqual(validReview);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toContain("text.pollinations.ai");
   });
 
   it("an empty AI_REVIEW_SERVICE_URL falls back to the in-process provider", async () => {
