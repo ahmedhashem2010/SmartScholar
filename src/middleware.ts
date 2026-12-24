@@ -85,7 +85,7 @@ export async function middleware(request: NextRequest) {
   // is a dashboard toggle nothing in this repo controls, and if it ever gets
   // switched off the entire verification flow becomes decorative. This check
   // does not depend on it.
-  if (user && !user.email_confirmed_at && (isDashboard || isOnboarding)) {
+  if (user && !user.email_confirmed_at && (isDashboard || isOnboarding || isProfileEdit)) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/verify";
     url.search = "";
@@ -109,5 +109,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/dashboard/:path*", "/auth/:path*", "/onboarding"],
+  matcher: ["/", "/dashboard/:path*", "/auth/:path*", "/onboarding", "/profile/edit"],
 };
