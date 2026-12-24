@@ -286,6 +286,16 @@ export default function DocumentsPage() {
         </div>
       )}
 
+      {/* What pressing Review sends out, shown before it can be pressed */}
+      {documents.length > 0 && (
+        <p className="border-s-2 border-warning-200 ps-3 text-xs leading-relaxed text-muted-foreground">
+          {pick(
+            "مراجعة المستند ترسل نصه إلى مزوّد ذكاء اصطناعي خارجي يكتب المراجعة، وقد يحتفظ به لفترة قصيرة. يبقى ملفك في حسابك حتى تحذفه، ولا يُرسل شيء قبل أن تضغط «المراجعة».",
+            "Reviewing a document sends its text to an external AI provider that writes the review, and that provider may keep it briefly. Your file stays in your account until you delete it, and nothing is sent until you press Review."
+          )}
+        </p>
+      )}
+
       {/* Document List */}
       {documents.length > 0 && (
         <div className="space-y-3">
