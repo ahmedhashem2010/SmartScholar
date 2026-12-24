@@ -895,6 +895,23 @@ export async function runReview(
       }
     }
 
+    // A fallback that is configured but has no key is a deployment mistake.
+    // Say so, instead of showing the primary's gateway error and leaving the
+    // operator to guess why the safety net did not catch them.
+    if (
+      fallback !== null &&
+      fallback !== primary &&
+      (kind === "capacity" || kind === "upstream") &&
+      !getApiKey(fallback)
+    ) {
+      throw new ProviderError(
+        "config",
+        primary,
+        `${primaryError instanceof Error ? primaryError.message : String(primaryError)} ` +
+          `(${fallback} is configured as the fallback provider but its API key is missing from the server environment.)`
+      );
+    }
+
     // Last link, and only where it is the right answer: the configured gateway
     // refused its own model, or no provider holds a key at all. A bad key, a
     // rate limit or a malformed answer keeps its own meaning, because those
