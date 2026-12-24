@@ -186,7 +186,7 @@ export function ScholarshipCard({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col-reverse items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
           <div className="flex flex-wrap gap-1">
             {[parseBenefitValue(sch.benefits, "tuition"), parseBenefitValue(sch.benefits, "allowance")].filter(Boolean).slice(0, 2).map((b, i) => (
               <span key={i} className="text-[11px] bg-muted text-muted-foreground rounded-md px-2 py-0.5">{b}</span>
