@@ -61,11 +61,37 @@ function NoteCard({ finding, onClose }: { finding: Finding; onClose: () => void 
   );
 }
 
-function ReaderNotes({ notes }: { notes: ReaderNotesResult }) {
+function ReaderNotes({
+  notes,
+  onRetry,
+  busy = false,
+}: {
+  notes: ReaderNotesResult;
+  onRetry?: () => void;
+  busy?: boolean;
+}) {
   const { pick, num } = useLanguage();
   if (!notes.available) {
     return (
-      <p className="border-s-2 border-default-200 ps-3 text-sm leading-relaxed text-default-500">{notes.reason}</p>
+      <div className="max-w-xl border-s-2 border-warning-200 ps-4">
+        <p className="text-sm leading-relaxed text-default-600">{notes.reason}</p>
+        <p className="mt-2 text-sm leading-relaxed text-default-500">
+          {pick(
+            "القارئ يعمل على سعة مجانية مشتركة، فيجيب طلباً واحداً كل مرة. النص لم يُحفظ ولم يُرسل إن لم تصل المحاولة. الفحوص أعلاه لم تتأثر.",
+            "The reader runs on free shared capacity, so it answers one request at a time. Your text was not stored, and if the request never reached the provider it was not sent. The checks above are unaffected."
+          )}
+        </p>
+        {onRetry ? (
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={busy}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-primary hover:text-primary disabled:opacity-60"
+          >
+            {busy ? pick("جارٍ القراءة…", "Reading it…") : pick("جرّب مرة أخرى", "Try again")}
+          </button>
+        ) : null}
+      </div>
     );
   }
   return (
@@ -180,7 +206,7 @@ export function StatementAuditView({
           </p>
         </div>
         {notes ? (
-          <ReaderNotes notes={notes} />
+          <ReaderNotes notes={notes} onRetry={onAskNotes} busy={notesBusy} />
         ) : (
           <div className="max-w-xl border-s-2 border-warning-200 ps-4">
             <p className="text-sm leading-relaxed text-default-600">
