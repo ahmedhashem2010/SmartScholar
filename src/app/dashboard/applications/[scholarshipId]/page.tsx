@@ -482,7 +482,7 @@ export default function ApplicationJourneyPage() {
                             : "border-border bg-card hover:border-border"
                       }`}
                     >
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                         <div className="flex min-w-0 flex-1 items-start gap-3">
                           <div
                             className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
@@ -530,7 +530,7 @@ export default function ApplicationJourneyPage() {
                           </div>
                         </div>
 
-                        <div className="shrink-0">
+                        <div className="shrink-0 sm:ms-0">
                           {notStarted && (
                             <Button
                               size="sm"
