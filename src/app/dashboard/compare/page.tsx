@@ -164,7 +164,7 @@ function ComparePageContent() {
   if (loading) {
     return (
       <div className="page-container py-6 sm:py-8 space-y-8">
-        <div className="h-40 rounded-2xl bg-gradient-to-br from-primary via-primary-700 to-primary-900 animate-pulse" />
+        <div className="h-40 rounded-2xl brand-band animate-pulse" />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[...Array(4)].map((_, i) => (
             <div key={i} className="h-32 rounded-xl bg-muted animate-pulse" />
@@ -251,7 +251,7 @@ function ComparePageContent() {
   return (
     <div className="page-container py-6 sm:py-8 space-y-8">
       {/* Header */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-700 to-primary-900 p-6 sm:p-8 text-white">
+      <div className="relative overflow-hidden rounded-2xl brand-band p-6 sm:p-8 text-white">
         <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmYiIGZpbGwtb3BhY2l0eT0iMC4wNSI+PGNpcmNsZSBjeD0iMzAiIGN5PSIzMCIgcj0iMiIvPjwvZz48L2c+PC9zdmc+')] opacity-40" />
         <div className="relative z-10">
           <div className="flex items-center gap-2 mb-1">

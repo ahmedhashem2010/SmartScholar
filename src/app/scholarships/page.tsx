@@ -27,7 +27,7 @@ export default function ScholarshipsPage() {
     return (
       <DashboardShell>
         <div className="space-y-8">
-          <div className="animate-pulse relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-700 to-primary-900 p-6 sm:p-8 text-white">
+          <div className="animate-pulse relative overflow-hidden rounded-2xl brand-band p-6 sm:p-8 text-white">
             <div className="relative z-10">
               <div className="h-4 w-48 rounded bg-white/20" />
               <div className="h-8 w-full max-w-96 mt-4 rounded bg-white/20" />
@@ -47,7 +47,7 @@ export default function ScholarshipsPage() {
   return (
     <DashboardShell>
       <div className="space-y-8">
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-700 to-primary-900 p-6 sm:p-8 text-white">
+        <div className="relative overflow-hidden rounded-2xl brand-band p-6 sm:p-8 text-white">
           <div className="relative z-10">
             <div className="flex items-center gap-2 mb-1">
               <Search className="h-4 w-4 text-white/80" />
