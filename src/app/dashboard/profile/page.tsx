@@ -137,14 +137,16 @@ export default function ProfilePage() {
 
             <div className="space-y-2">
               <Label htmlFor="email">{pick("البريد الإلكتروني", "Email")}</Label>
-              <Input
+              {/* A read-only email is not something to type into, and an input clips a
+                  long address mid-word with no way to read the rest on a phone. */}
+              <div
                 id="email"
-                type="email"
-                value={profile.email}
-                readOnly
+                dir="ltr"
                 title={profile.email}
-                className="bg-muted/50 text-[13px] sm:text-sm"
-              />
+                className="flex min-h-10 w-full items-center rounded-xl border border-input bg-muted/50 px-3 py-2 text-[13px] break-all sm:text-sm"
+              >
+                {profile.email}
+              </div>
             </div>
 
             <div className="space-y-2">
