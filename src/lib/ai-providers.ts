@@ -36,10 +36,13 @@ export type ProviderName = "groq" | "gemini" | "agentrouter";
  */
 export type ProviderErrorKind = "config" | "capacity" | "upstream" | "malformed";
 
+/** Providers a review can come back from: the keyed ones, plus the keyless last link. */
+export type ReviewProvider = ProviderName | "pollinations";
+
 export class ProviderError extends Error {
   readonly kind: ProviderErrorKind;
-  readonly provider: ProviderName;
-  constructor(kind: ProviderErrorKind, provider: ProviderName, message: string) {
+  readonly provider: ReviewProvider;
+  constructor(kind: ProviderErrorKind, provider: ReviewProvider, message: string) {
     super(message);
     this.name = "ProviderError";
     this.kind = kind;
@@ -50,7 +53,7 @@ export class ProviderError extends Error {
 export interface ReviewProviderResult {
   /** Raw parsed JSON. Validation happens in ai-review.ts. */
   review: unknown;
-  provider: ProviderName;
+  provider: ReviewProvider;
   model: string;
   /** Set when the configured primary provider was out of capacity. */
   fallbackFrom?: ProviderName;
@@ -763,6 +766,65 @@ async function callAgentRouter(prompt: string, model: string): Promise<unknown> 
   return parsed;
 }
 
+/**
+ * The keyless provider, the last link in the chain.
+ *
+ * It needs no key and no account, and it meters roughly one reply at a time per
+ * network. It exists because the alternative is what the site did until now:
+ * a student uploads a document, the only keyed gateway rejects its own model
+ * with HTTP 404, and the review never runs. A slower answer beats no answer.
+ */
+const KEYLESS_REVIEW_URL = "https://text.pollinations.ai/openai";
+
+async function callPollinations(prompt: string): Promise<unknown> {
+  let res: Response;
+  try {
+    res = await fetch(KEYLESS_REVIEW_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "openai",
+        temperature: 0,
+        max_tokens: MAX_OUTPUT_TOKENS.agentrouter,
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+      signal: AbortSignal.timeout(timeoutMs()),
+    });
+  } catch (e) {
+    const name = e instanceof Error ? e.name : "";
+    if (name === "TimeoutError" || name === "AbortError") {
+      throw new ProviderError("upstream", "pollinations", "The document reader timed out. Try again in a moment.");
+    }
+    throw new ProviderError("upstream", "pollinations", "The document reader could not be reached. Try again in a moment.");
+  }
+
+  const body = await res.text().catch(() => "");
+  // 402 is a free-tier meter, which is capacity rather than a bad request.
+  if (res.status === 429 || res.status === 402) {
+    throw new ProviderError("capacity", "pollinations", "The document reader is busy right now.");
+  }
+  if (!res.ok) {
+    throw new ProviderError("upstream", "pollinations", "The document reader could not answer right now.");
+  }
+
+  let payload: { choices?: { message?: { content?: string } }[] };
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new ProviderError("upstream", "pollinations", "The document reader did not answer with JSON.");
+  }
+  const content = payload.choices?.[0]?.message?.content;
+  if (!content) {
+    throw new ProviderError("upstream", "pollinations", "The document reader returned an empty answer.");
+  }
+  const parsed = parseJsonLoose(content);
+  if (parsed === null) {
+    throw new ProviderError("malformed", "pollinations", "The document reader answered with text that is not a review.");
+  }
+  return parsed;
+}
+
 async function callProvider(
   provider: ProviderName,
   text: string,
@@ -798,38 +860,37 @@ export async function runReview(
   stage?: CandidateStageInfo
 ): Promise<ReviewProviderResult> {
   const primary = getProvider();
+  const kindOf = (e: unknown) => (e instanceof ProviderError ? e.kind : null);
+
   try {
     return await callProvider(primary, text, documentType, stage);
-  } catch (e) {
+  } catch (primaryError) {
     const fallback = getFallbackProvider();
-    const kind = e instanceof ProviderError ? e.kind : null;
-    const eligible = kind === "capacity" || kind === "upstream";
+    const kind = kindOf(primaryError);
     const canFallBack =
       fallback !== null &&
       fallback !== primary &&
-      eligible &&
+      (kind === "capacity" || kind === "upstream") &&
       Boolean(getApiKey(fallback));
 
-    if (!canFallBack) {
-      // A fallback that is configured but has no key is a deployment mistake.
-      // Say so, instead of showing the primary's gateway error and leaving the
-      // operator to guess why the safety net did not catch them.
-      if (fallback !== null && fallback !== primary && eligible && !getApiKey(fallback)) {
-        throw new ProviderError(
-          "config",
-          primary,
-          `${e instanceof Error ? e.message : String(e)} ` +
-            `(${fallback} is configured as the fallback provider but its API key is missing from the server environment.)`
-        );
+    if (canFallBack) {
+      console.warn(`[ai-providers] ${primary} failed (${kind}); falling back to ${fallback}`);
+      try {
+        const result = await callProvider(fallback!, text, documentType, stage);
+        return { ...result, fallbackFrom: primary };
+      } catch (fallbackError) {
+        console.warn(`[ai-providers] fallback ${fallback} also failed; trying the keyless reader`);
       }
-      throw e;
     }
 
-    console.warn(
-      `[ai-providers] ${primary} failed (${kind}); falling back to ${fallback}`
-    );
-    const result = await callProvider(fallback, text, documentType, stage);
-    return { ...result, fallbackFrom: primary };
+    // Last link. Every keyed route is exhausted or rejected its own model, and
+    // the student is still waiting for a review of a document they just
+    // uploaded. This is the same order the statement reader uses.
+    const { text: body, truncated } = truncateInput(text);
+    const prompt = buildReviewPrompt(body, documentType, truncated, stage);
+    console.warn(`[ai-providers] using the keyless reader after ${primary} failed (${kind})`);
+    const review = await callPollinations(prompt);
+    return { review, provider: "pollinations", model: "openai", fallbackFrom: primary };
   }
 }
 
