@@ -259,7 +259,7 @@ export default function ApplicationJourneyPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-4">
           <div className="relative">
             <div className="h-12 w-12 animate-spin rounded-full border-4 border-border border-t-indigo-600" />
@@ -274,7 +274,7 @@ export default function ApplicationJourneyPage() {
 
   if (error || !app) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="mx-auto max-w-md px-4 text-center">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
             <AlertCircle size={32} className="text-red-500" />
@@ -303,7 +303,7 @@ export default function ApplicationJourneyPage() {
   // and must never crash — show a safe, explicit state instead.
   if (!app.scholarship) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-slate-50 to-white">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="mx-auto max-w-md px-4 text-center">
           <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100">
             <AlertCircle size={32} className="text-amber-500" />
@@ -338,13 +338,13 @@ export default function ApplicationJourneyPage() {
   const deadlineUrgency = getDeadlineUrgency(sch.deadline, isRTL);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
+    <div className="min-h-screen bg-background">
       {/* ─── Hero Section ─── */}
-      <div className="bg-gradient-to-r from-indigo-600 via-indigo-700 to-blue-700 text-white">
+      <div className="brand-band text-white">
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
           <Link
             href="/dashboard"
-            className="mb-6 inline-flex items-center gap-1.5 text-sm text-indigo-200 transition-colors hover:text-white"
+            className="mb-6 inline-flex items-center gap-1.5 text-sm text-white/70 transition-colors hover:text-white"
           >
             <ArrowLeft size={16} className="rtl:rotate-180" />
             {pick("\u0627\u0644\u0639\u0648\u062F\u0629 \u0625\u0644\u0649 \u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645", "Back to Dashboard")}
@@ -357,7 +357,7 @@ export default function ApplicationJourneyPage() {
                 <h1 className="text-2xl font-bold tracking-tight">
                   {pick(sch.nameAr, sch.nameEn)}
                 </h1>
-                <p className="mt-1 text-sm text-indigo-200">
+                <p className="mt-1 text-sm text-white/70">
                   {sch.country}
                   {sch.university ? <>, {sch.university}</> : ""}
                   {" \u00B7 "}
@@ -370,7 +370,7 @@ export default function ApplicationJourneyPage() {
 
           <div className="mt-6">
             <div className="mb-2 flex items-center justify-between text-sm">
-              <span className="text-indigo-200">{pick("\u0627\u0644\u062A\u0642\u062F\u0651\u0645 \u0627\u0644\u0625\u062C\u0645\u0627\u0644\u064A", "Overall Progress")}</span>
+              <span className="text-white/70">{pick("\u0627\u0644\u062A\u0642\u062F\u0651\u0645 \u0627\u0644\u0625\u062C\u0645\u0627\u0644\u064A", "Overall Progress")}</span>
               <span className="font-semibold text-white">{num(app.progress)}%</span>
             </div>
             <ProgressBar
