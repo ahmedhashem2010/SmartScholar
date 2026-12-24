@@ -65,7 +65,10 @@ export async function extractTextFromBuffer(
       return text;
     } catch (err) {
       if (err instanceof ExtractError) throw err;
-      throw new ExtractError("damaged", "That PDF could not be opened. It may be password-protected or damaged.");
+      throw new ExtractError(
+        "damaged",
+        `DIAG ${err instanceof Error ? err.name + ": " + err.message : String(err)}`.slice(0, 400)
+      );
     }
   }
 
