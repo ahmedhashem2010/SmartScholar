@@ -149,6 +149,17 @@ export default function OnboardingPage() {
     if (canProceed()) setStep(Math.min(step + 1, steps.length - 1));
   }
 
+  /**
+   * The review step used to print whatever the date input held, which is an ISO
+   * string: "2000-05-15". A person reads a date, not a wire format.
+   */
+  function formatDate(value: string): string {
+    if (!value) return pick("غير محدد", "Not specified");
+    const parsed = new Date(`${value}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) return value;
+    return parsed.toLocaleDateString(pick("ar-EG", "en-GB"), { day: "numeric", month: "long", year: "numeric" });
+  }
+
   function prevStep() {
     if (step > 0) setStep(step - 1);
   }
@@ -475,7 +486,7 @@ export default function OnboardingPage() {
                 <div className="space-y-3">
                   {[
                     { label: pick("الاسم", "Name"), value: form.displayName },
-                    { label: pick("تاريخ الميلاد", "Date of Birth"), value: form.dateOfBirth },
+                    { label: pick("تاريخ الميلاد", "Date of Birth"), value: formatDate(form.dateOfBirth) },
                     { label: pick("البلد", "Country"), value: optionLabel(form.country, countries) },
                     { label: pick("المستوى التعليمي", "Education Level"), value: optionLabel(form.educationLevel, educationLevels) },
                     { label: pick("التخصص", "Major"), value: form.major ? optionLabel(form.major, majors) : pick("غير محدد", "Not specified") },
