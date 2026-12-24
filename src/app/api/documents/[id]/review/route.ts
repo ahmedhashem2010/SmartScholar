@@ -286,9 +286,12 @@ export async function POST(
       const technical = aiErr instanceof Error ? aiErr.message : String(aiErr);
       let message: string;
       if (aiErr instanceof AiConfigError) {
-        // Operator-facing detail, but it names an env var, not a secret, and a
-        // student seeing "contact support" is more useful than a silent failure.
-        message = `AI review failed. The review provider is not configured: ${technical}`;
+        // The technical text names the gateway, the model id and its HTTP
+        // status. That is for the server log, which already has it; a student
+        // holding a document does not need the infrastructure's error, and
+        // "not configured" was not even true when a gateway rejected the model.
+        message =
+          "AI review failed. The document reader is not available right now. Your free review for today has not been used — try again in a little while.";
       } else if (
         aiErr instanceof AiCapacityError ||
         /quota|rate limit|insufficient|temporarily unavailable|high demand/i.test(technical)
