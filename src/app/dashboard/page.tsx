@@ -517,7 +517,7 @@ function AppProgressRow({ app }: { app: Application }) {
   return (
     <Link
       href={`/dashboard/applications/${app.scholarshipId}`}
-      className="group rounded-xl border border-border bg-card p-4 transition hover:border-secondary-500/40"
+      className="group min-w-0 rounded-xl border border-border bg-card p-4 transition hover:border-secondary-500/40"
     >
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 truncate text-sm font-semibold text-foreground">
