@@ -1,9 +1,11 @@
 /**
  * Text extraction for the statement audit.
  *
- * Same two libraries the project already ships (`pdf-parse`, `mammoth`), so no
- * new dependency. The messages are written for the student holding the file.
+ * PDFs go through `@/lib/pdf-text`, DOCX through `mammoth`. The messages are
+ * written for the student holding the file.
  */
+
+import { pdfText } from "@/lib/pdf-text";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 export const MAX_CHARS = 40_000;
@@ -35,11 +37,7 @@ export async function extractTextFromBuffer(buffer: Buffer, mime: string, name: 
 
   if (mime === "application/pdf" || lower.endsWith(".pdf")) {
     try {
-      // Same reason as the CV audit: the package entry point has a debug branch
-      // that throws in a bundled runtime. Import the parser itself.
-      const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
-      const data = await pdfParse(buffer);
-      const text = (data.text ?? "").trim();
+      const text = await pdfText(buffer);
       if (text.length < 80) {
         throw new ExtractError(
           "no_text",

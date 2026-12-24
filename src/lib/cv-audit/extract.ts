@@ -1,13 +1,14 @@
 /**
  * Text extraction for the CV audit.
  *
- * Runs on the server, in the Node runtime, with the two libraries the project
- * already ships for document review (`pdf-parse`, `mammoth`) — both free, both
- * already in `package.json`, so this adds no dependency and no cost.
+ * Runs on the server, in the Node runtime: PDFs through `@/lib/pdf-text`, DOCX
+ * through `mammoth`. Both are free and run in a serverless function.
  *
  * The failure messages are written for the person holding the file: "this PDF
  * is a scan" is actionable, "extraction failed" is not.
  */
+
+import { pdfText } from "@/lib/pdf-text";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -48,14 +49,7 @@ export async function extractTextFromBuffer(
 
   if (mime === ACCEPTED.pdf || lower.endsWith(".pdf")) {
     try {
-      // `pdf-parse`'s entry point runs a debug branch whenever `module.parent`
-      // is undefined, which is always the case for a dynamic import in the
-      // bundled server runtime: it tries to read its own test fixture off disk
-      // and throws ENOENT, so every PDF came back as "damaged". The parser
-      // itself is the same file one level down and has no such branch.
-      const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
-      const data = await pdfParse(buffer);
-      const text = (data.text ?? "").trim();
+      const text = await pdfText(buffer);
       if (text.length < 40) {
         throw new ExtractError(
           "no_text",
@@ -65,10 +59,7 @@ export async function extractTextFromBuffer(
       return text;
     } catch (err) {
       if (err instanceof ExtractError) throw err;
-      throw new ExtractError(
-        "damaged",
-        `DIAG ${err instanceof Error ? err.name + ": " + err.message : String(err)}`.slice(0, 400)
-      );
+      throw new ExtractError("damaged", "That PDF could not be opened. It may be password-protected or damaged.");
     }
   }
 
