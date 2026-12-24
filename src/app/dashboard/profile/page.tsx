@@ -137,7 +137,14 @@ export default function ProfilePage() {
 
             <div className="space-y-2">
               <Label htmlFor="email">{pick("البريد الإلكتروني", "Email")}</Label>
-              <Input id="email" type="email" value={profile.email} readOnly className="bg-muted/50" />
+              <Input
+                id="email"
+                type="email"
+                value={profile.email}
+                readOnly
+                title={profile.email}
+                className="bg-muted/50 text-[13px] sm:text-sm"
+              />
             </div>
 
             <div className="space-y-2">
