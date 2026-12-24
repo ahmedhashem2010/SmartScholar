@@ -242,6 +242,26 @@ Open http://localhost:3000
 
 ---
 
+# Deleting a user account
+
+`scripts/delete-user.mjs` removes a person everywhere they exist: the Supabase
+auth user, the database rows (reviews, then documents, then the rest), and
+their files in the `documents` storage bucket. Deleting the user from the
+Supabase dashboard only removes the first of those and orphans the other two.
+
+It needs `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` - the production values, not the local ones.
+
+```
+node scripts/delete-user.mjs someone@example.com        # dry run: shows what would go
+node scripts/delete-user.mjs someone@example.com --yes  # actually deletes
+```
+
+Several addresses at once are fine: list them before the flag. There is no
+undo, which is why the dry run is the default.
+
+---
+
 # If something goes wrong
 
 **`Cannot find module '@prisma/client'`**
