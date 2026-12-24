@@ -119,7 +119,7 @@ export default function RoadmapPage() {
           <CalendarClock className="mx-auto h-10 w-10 text-muted-foreground" />
           <h2 className="font-display mt-4 text-xl font-bold text-foreground">
             {pick("لا توجد خطط محفوظة بعد", "No saved plans yet")}
-          </h1>
+          </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             {pick(
               "افتح أي منحة لها موعد نهائي واحفظ خطتها. سنذكّرك بكل خطوة قبل موعدها.",
