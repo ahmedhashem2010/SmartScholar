@@ -47,6 +47,10 @@ export async function middleware(request: NextRequest) {
   const isDashboard = pathname.startsWith("/dashboard");
   const isAuth = pathname.startsWith("/auth");
   const isOnboarding = pathname.startsWith("/onboarding");
+  // The edit-profile form writes to the signed-in user's own row, so it belongs
+  // behind the same gate as the dashboard. Without this it rendered a complete
+  // form to a visitor with no session, and every save failed server-side.
+  const isProfileEdit = pathname.startsWith("/profile/edit");
 
   // --- Returning students land in the product, not the pitch ---------------
   //
@@ -65,7 +69,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Unauthenticated users cannot reach protected areas.
-  if (!user && (isDashboard || isOnboarding)) {
+  if (!user && (isDashboard || isOnboarding || isProfileEdit)) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
     url.search = "";
