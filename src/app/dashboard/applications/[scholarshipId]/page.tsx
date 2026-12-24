@@ -449,9 +449,9 @@ export default function ApplicationJourneyPage() {
         {/* ─── Main Grid ─── */}
         <div className="grid gap-8 py-8 lg:grid-cols-[1fr_320px]">
           {/* ─── Left Column: Document Checklist ─── */}
-          <div className="space-y-6">
+          <div className="min-w-0 space-y-6">
             <Card>
-              <CardHeader className="flex flex-row items-center gap-2 pb-4">
+              <CardHeader className="flex flex-wrap flex-row items-center gap-2 pb-4">
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-100">
                   <ListChecks size={16} className="text-indigo-600" />
                 </div>
