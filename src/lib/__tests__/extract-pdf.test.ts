@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { extractTextFromBuffer } from "@/lib/cv-audit/extract";
 
 /**
@@ -10,7 +10,9 @@ import { extractTextFromBuffer } from "@/lib/cv-audit/extract";
  * statement audit both refused every PDF a student uploaded. This test fails
  * on that regression and passes once the parser is imported directly.
  */
-const pdf = readFileSync(fileURLToPath(new URL("./fixtures/sample-cv.pdf", import.meta.url)));
+// jsdom gives `import.meta.url` an http scheme, so the fixture is resolved from
+// the project root instead.
+const pdf = readFileSync(path.join(process.cwd(), "src/lib/__tests__/fixtures/sample-cv.pdf"));
 
 describe("PDF text extraction", () => {
   it("reads the text of a real PDF instead of calling it damaged", async () => {
