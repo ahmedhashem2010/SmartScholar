@@ -48,8 +48,13 @@ export async function extractTextFromBuffer(
 
   if (mime === ACCEPTED.pdf || lower.endsWith(".pdf")) {
     try {
-      const pdfParse = await import("pdf-parse");
-      const data = await pdfParse.default(buffer);
+      // `pdf-parse`'s entry point runs a debug branch whenever `module.parent`
+      // is undefined, which is always the case for a dynamic import in the
+      // bundled server runtime: it tries to read its own test fixture off disk
+      // and throws ENOENT, so every PDF came back as "damaged". The parser
+      // itself is the same file one level down and has no such branch.
+      const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
+      const data = await pdfParse(buffer);
       const text = (data.text ?? "").trim();
       if (text.length < 40) {
         throw new ExtractError(
