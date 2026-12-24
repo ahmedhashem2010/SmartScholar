@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { Inter_Tight, Cairo } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { LanguageProvider } from "@/contexts/LanguageContext";
@@ -17,18 +16,15 @@ import { BRAND, SEO, pageTitle } from "@/lib/brand";
 // fighting. Both ship real 700–900 cuts, which is what lets the landing
 // headlines be enormous and bold without the browser smearing a fake bold
 // over Arabic joins (the exact failure of every display face tried before).
-const fontSans = Inter_Tight({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-sans",
-  display: "swap",
-});
-const fontArabic = Cairo({
-  subsets: ["arabic"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-  variable: "--font-arabic",
-  display: "swap",
-});
+// The two faces are self-hosted in /public/fonts and declared in globals.css.
+//
+// WHY NOT next/font/google
+// That loader fetches the font files from fonts.googleapis.com during `next
+// build`, so a hiccup on Google's side failed the build with "An error occurred
+// in next/font" and no code change to blame. It happened three times in one
+// afternoon. The files are checked in instead: the build has no network
+// dependency, and the bytes served are the same subsets Google was serving.
+
 
 export const metadata: Metadata = {
   metadataBase: new URL(SEO.siteUrl),
@@ -106,7 +102,7 @@ export default function RootLayout({
       lang="en"
       dir="ltr"
       suppressHydrationWarning
-      className={cn("font-sans", fontSans.variable, fontArabic.variable)}
+      className={cn("font-sans")}
     >
       <head>
         {/*
