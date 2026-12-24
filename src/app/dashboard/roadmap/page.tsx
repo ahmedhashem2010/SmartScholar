@@ -103,12 +103,23 @@ export default function RoadmapPage() {
 
   if (milestones.length === 0) {
     return (
-      <main className="py-4">
+      <main className="space-y-8 py-4">
+        <header className="dash-in">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-secondary-700 dark:text-secondary-400">
+            {pick("الخطة", "Plan")}
+          </p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {pick("خطتي", "My plan")}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {pick("كل خطوة من كل منحة في مكان واحد، مرتبة بالتاريخ.", "Every step from every scholarship in one place, sorted by date.")}
+          </p>
+        </header>
         <div className="mx-auto max-w-3xl rounded-3xl border border-border bg-card px-6 py-14 text-center sm:px-12">
           <CalendarClock className="mx-auto h-10 w-10 text-muted-foreground" />
-          <h1 className="font-display mt-4 text-xl font-bold text-foreground">
+          <h2 className="font-display mt-4 text-xl font-bold text-foreground">
             {pick("لا توجد خطط محفوظة بعد", "No saved plans yet")}
-          </h1>
+          </h2>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
             {pick(
               "افتح أي منحة لها موعد نهائي واحفظ خطتها. سنذكّرك بكل خطوة قبل موعدها.",
