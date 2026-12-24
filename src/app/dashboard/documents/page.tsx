@@ -299,7 +299,7 @@ export default function DocumentsPage() {
                 key={doc.id}
                 className="group animate-fade-in rounded-xl border bg-card p-4 sm:p-5 transition-all hover:-translate-y-0.5 hover:shadow-md hover:border-primary-200 dark:hover:border-primary-700"
               >
-                <div className="flex items-start justify-between gap-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
                     <div className={cn(
                       "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
@@ -314,17 +314,18 @@ export default function DocumentsPage() {
                         </p>
                         <StatusBadge status={`v${doc.version}`} className="shrink-0" showIcon={false} />
                       </div>
-                      <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground flex-wrap">
+                      <div className="flex items-center gap-x-2 gap-y-1 mt-1 text-xs text-muted-foreground flex-wrap">
                         <Badge variant="outline" className="text-[11px]">
                           {(() => {
                             const label = TYPE_LABELS[doc.documentType];
                             return label ? pick(label.ar, label.en) : doc.documentType;
                           })()}
                         </Badge>
-                        <span className="text-muted-foreground">&middot;</span>
-                        <span>{formatSize(doc.fileSize)}</span>
-                        <span className="text-muted-foreground">&middot;</span>
-                        <span>{formatDate(doc.uploadedAt, isRTL)}</span>
+                        <span className="whitespace-nowrap">
+                          {formatSize(doc.fileSize)}
+                          <span className="mx-1.5 text-muted-foreground">&middot;</span>
+                          {formatDate(doc.uploadedAt, isRTL)}
+                        </span>
                       </div>
                       {review && (
                         <div className="mt-2 flex items-center gap-3">
@@ -346,7 +347,7 @@ export default function DocumentsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0 pl-[52px] sm:pl-0">
                     <a
                       href={`/api/documents/${doc.id}/file`}
                       target="_blank"
