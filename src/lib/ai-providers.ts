@@ -889,8 +889,16 @@ export async function runReview(
     const { text: body, truncated } = truncateInput(text);
     const prompt = buildReviewPrompt(body, documentType, truncated, stage);
     console.warn(`[ai-providers] using the keyless reader after ${primary} failed (${kind})`);
-    const review = await callPollinations(prompt);
-    return { review, provider: "pollinations", model: "openai", fallbackFrom: primary };
+    try {
+      const review = await callPollinations(prompt);
+      return { review, provider: "pollinations", model: "openai", fallbackFrom: primary };
+    } catch (keylessError) {
+      // The keyless link is a last resort, not a replacement for the contract:
+      // when it cannot answer either, the caller still gets the reason the
+      // configured provider failed, which is the one an operator can act on.
+      console.warn("[ai-providers] keyless reader also failed");
+      throw primaryError;
+    }
   }
 }
 
