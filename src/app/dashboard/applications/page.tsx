@@ -141,10 +141,10 @@ export default function ApplicationsPage() {
               <Link
                 key={app.id}
                 href={`/dashboard/applications/${app.scholarshipId}`}
-                className="dash-scale-in group rounded-2xl border border-border bg-card p-5 shadow-[0_14px_34px_-18px_rgb(22_44_76_/_0.35)] transition hover:-translate-y-0.5 hover:border-secondary-500/40"
+                className="dash-scale-in group block w-full min-w-0 rounded-2xl border border-border bg-card p-5 shadow-[0_14px_34px_-18px_rgb(22_44_76_/_0.35)] transition hover:-translate-y-0.5 hover:border-secondary-500/40"
               >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
                     <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-secondary-500/12 text-secondary-700 dark:text-secondary-400">
                       <FolderKanban className="h-5 w-5" />
                     </span>
