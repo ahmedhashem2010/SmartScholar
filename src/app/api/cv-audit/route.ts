@@ -12,9 +12,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auditCv } from "@/lib/cv-audit";
 import { extractTextFromBuffer, ExtractError, MAX_BYTES } from "@/lib/cv-audit/extract";
+import { aiEnabled } from "@/lib/cv-audit/ai";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+/**
+ * GET /api/cv-audit — is the optional model layer switched on?
+ *
+ * The upload card asks this before anything runs so it can say, in advance,
+ * whether the CV's text will leave the server. Without a key it never does.
+ */
+export async function GET() {
+  return NextResponse.json({ success: true, data: { aiNotes: aiEnabled() } });
+}
 
 export async function POST(request: NextRequest) {
   let form: FormData;
