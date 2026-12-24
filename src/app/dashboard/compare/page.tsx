@@ -181,7 +181,18 @@ function ComparePageContent() {
 
   if (scholarships.length < 2) {
     return (
-      <div className="page-container py-16">
+      <div className="page-container py-6 sm:py-8">
+        <header className="dash-in mb-8">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-secondary-700 dark:text-secondary-400">
+            {pick("المقارنة", "Compare")}
+          </p>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+            {pick("قارن المنح", "Compare scholarships")}
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {pick("ضع منحتين أو أكثر جنباً إلى جنب.", "Put two or more scholarships side by side.")}
+          </p>
+        </header>
         <div className="mx-auto max-w-lg text-center">
           <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary-50">
             <GanttChart className="h-10 w-10 text-primary" />
