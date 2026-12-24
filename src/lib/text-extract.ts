@@ -25,8 +25,11 @@ export async function extractTextFromFile(
 }
 
 async function extractFromPDF(buffer: Buffer): Promise<string> {
-  const pdfParse = await import("pdf-parse");
-  const data = await pdfParse.default(buffer);
+  // Same reason as the two audits: `pdf-parse`'s entry point runs a debug
+  // branch when `module.parent` is undefined, which is always true for a
+  // dynamic import in the bundled runtime, and it throws before parsing.
+  const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
+  const data = await pdfParse(buffer);
   const text = data.text?.trim() || "";
   if (!text) {
     throw new Error("No text could be extracted from the PDF. The file may be scanned/image-based.");

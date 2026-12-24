@@ -35,7 +35,9 @@ export async function extractTextFromBuffer(buffer: Buffer, mime: string, name: 
 
   if (mime === "application/pdf" || lower.endsWith(".pdf")) {
     try {
-      const pdfParse = (await import("pdf-parse")).default;
+      // Same reason as the CV audit: the package entry point has a debug branch
+      // that throws in a bundled runtime. Import the parser itself.
+      const pdfParse = (await import("pdf-parse/lib/pdf-parse.js")).default;
       const data = await pdfParse(buffer);
       const text = (data.text ?? "").trim();
       if (text.length < 80) {
